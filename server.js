@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply}=require('./model');
+const {initial,apply,upgradeState}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
@@ -16,6 +16,7 @@ const legacyRubrics=['Habilidad A','Habilidad B','Habilidad C','Habilidad D','Ha
 const migrateRubrics=Array.isArray(record.state.rubrics)&&record.state.rubrics.length===legacyRubrics.length&&legacyRubrics.every((label,i)=>record.state.rubrics[i]===label);
 if(migrateRubrics){const next=structuredClone(record);next.state.rubrics=initial().rubrics;next.state.rev++;persist(next);}
 else if(!fs.existsSync(db))persist(record);
+if(upgradeState(record.state)){record.state.rev++;persist(record);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
 function equal(a,b){if(!a||!b)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function keys(){return {blue:crypto.createHmac('sha256',admin).update(record.epoch+':blue').digest('hex'),red:crypto.createHmac('sha256',admin).update(record.epoch+':red').digest('hex')};}
@@ -24,7 +25,7 @@ async function read(req){let str='';for await(const c of req){str+=c;if(str.leng
 http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
- if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
+ if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/soundtrack.mp3'){
   const file=path.join(__dirname,'assets','soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
@@ -33,7 +34,7 @@ http.createServer(async(req,res)=>{try{
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
  const who=role(req.headers.authorization?.replace(/^Bearer /,'')||'');
- if(req.method==='GET')return send(res,200,{state:record.state,role:who,...(who==='host'?{keys:keys()}:{})});
+ if(req.method==='GET')return send(res,200,{state:record.state,serverNow:Date.now(),role:who,...(who==='host'?{keys:keys()}:{})});
  if(req.method==='POST'){
   if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
   const a=await read(req); // Recheck credentials after awaiting the request body.
@@ -44,7 +45,7 @@ http.createServer(async(req,res)=>{try{
   const next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
   else {apply(next.state,a,who);if(a.type==='reset')next.epoch=token();}
-  persist(next);return send(res,200,{state:record.state,role:who,...(who==='host'?{keys:keys()}:{})});
+  persist(next);return send(res,200,{state:record.state,serverNow:Date.now(),role:who,...(who==='host'?{keys:keys()}:{})});
  }
  return send(res,405,{error:'Método inválido.'});
  }catch(e){return send(res,400,{error:e.message});}}).listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('Burundis Draft en puerto '+(process.env.PORT||3000)));
