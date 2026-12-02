@@ -17,3 +17,8 @@ Por defecto se guarda un JSON con escritura atómica en `/app/data/draft.json` d
 
 ## Pendientes antes del evento
 Discord OAuth con IDs de usuarios y roles, sesiones revocables por usuario, autorización de espectadores si se desea restringir el acceso, rate limiting, backups y pruebas de carga, monitorización, dominio, derechos del soundtrack. No es un sistema de autenticación por cuenta: cualquier poseedor de una clave tiene sus permisos. Usa HTTPS. Los datos públicos del roster se entregan al navegador; nunca agregues contenido aún secreto.
+
+## V8 — Draft y fase de grupos
+- 30 s por pick y 30 s de reserva compartida por equipo; solo se consume tras agotar los 30 s normales. Reloj autoritativo por timestamps del servidor. Al agotar tiempo, solo el organizador puede confirmar un pick; no se elige al azar. El organizador puede pausar/reanudar. Deshacer un pick durante el draft conserva la reserva ya consumida y deja el reloj en pausa con un nuevo turno de 30 s. Los drafts anteriores en curso se migran en pausa.
+- Tras el último pick, se abre /groups sin recargar la página. Se puede consultar el draft finalizado. Puntos de competencia iniciales 0, estado en pie y registro de rondas (azul, rojo, empate, pendiente). El organizador registra/corrige puntos, eliminaciones y resultados; no hay puntuación/eliminación automática mientras se define el formato. Reiniciar el draft borra también resultados de grupos.
+- Mantener almacenamiento persistente y realizar pruebas en navegador y con varios usuarios antes del evento.
