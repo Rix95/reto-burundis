@@ -1,5 +1,5 @@
 const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Jugador #16'];
-function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Habilidad A','Habilidad B','Habilidad C','Habilidad D','Habilidad E'],ratings:{}};}
+function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Carisma','Skill Individual','Conocimiento General'],ratings:{}};}
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
