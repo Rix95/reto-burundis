@@ -1,9 +1,9 @@
 const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Jugador #16'];
-function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Carisma','Skill Individual','Conocimiento General'],ratings:{},clock:null,groups:null};}
+function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Carisma','Skill Individual','Conocimiento General'],ratings:{},clock:null,groups:null,clashMode:'A'};}
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
-function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,totals,average:rated.length?totals.map(x=>x/rated.length):null};}
+function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])&&s.ratings[n].length===5&&s.ratings[n].every(v=>Number.isFinite(v)&&v>=0&&v<=5)),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,totals,average:rated.length?totals.map(x=>x/rated.length):null};}
 const PICK_MS=30000, RESERVE_MS=30000;
 function draftComplete(s){return s.started&&available(s).length===0;}
 function newClock(now,bank=[RESERVE_MS,RESERVE_MS],paused=false){return {bank:bank.slice(),startedAt:paused?null:now,elapsed:0};}
@@ -15,7 +15,7 @@ function clockInfo(s,now=Date.now()){
 }
 function newGroups(s){return {players:Object.fromEntries(s.players.map(n=>[n,{points:0,eliminated:false}])),rounds:[]};}
 function upgradeState(s,now=Date.now()){
- let changed=false;if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,undefined,true):null;changed=true;}
+ let changed=false;if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,undefined,true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}return changed;
 }
 function apply(s,a,role,now=Date.now()){
@@ -33,6 +33,7 @@ function apply(s,a,role,now=Date.now()){
  }else{
   if(role!=='host')throw Error('Solo el organizador puede hacer esto.');
   switch(a.type){
+   case 'clashMode': {if(!['A','B','both','off'].includes(a.mode))throw Error('Animación inválida.');s.clashMode=a.mode;break;}
    case 'rubrics': {if(s.started)throw Error('El draft ya comenzó.');if(!Array.isArray(a.labels)||a.labels.length!==5||a.labels.some(x=>typeof x!=='string'||!x.trim()||x.length>30))throw Error('Escribe cinco nombres válidos.');s.rubrics=a.labels.map(x=>x.trim());break;}
    case 'rating': {if(s.started)throw Error('El draft ya comenzó.');if(!s.players.includes(a.name)||!Array.isArray(a.values)||a.values.length!==5||a.values.some(x=>!Number.isInteger(x)||x<0||x>5)||a.values.reduce((x,y)=>x+y,0)!==16)throw Error('Se requieren cinco valores de 0 a 5 que sumen 16.');s.ratings[a.name]=a.values.slice();break;}
    case 'start': if(s.players.length!==16)throw Error('Se necesitan exactamente 16 jugadores.'); if(s.started||!s.players.includes(a.captains?.[0])||!s.players.includes(a.captains?.[1])||a.captains[0]===a.captains[1])throw Error('Elige dos capitanes diferentes.'); s.captains=a.captains.slice(0,2);s.first=a.first===1?1:0;s.started=true;s.picks=[];s.groups=null;s.clock=newClock(now);break;
