@@ -105,7 +105,7 @@ http.createServer(async(req,res)=>{try{
   const a=await read(req); // Recheck credentials after awaiting the request body.
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
-  if(who!=='host'&&a.type!=='pick')return send(res,403,{error:'Solo el organizador puede hacer esto.'});
+  if(who!=='host'&&!['pick','groupLineup'].includes(a.type))return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
   const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
