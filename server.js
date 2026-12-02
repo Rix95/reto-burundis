@@ -38,7 +38,8 @@ function setCookie(name,value,age){return name+'='+value+'; Path=/; HttpOnly; Sa
 function redirect(res,to,cookies=[]){res.writeHead(303,{'Location':to,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();}
 function identity(req){const id=cookie(req,'burundis_session');const session=sessions.get(id);if(!session||session.expires<=Date.now()){sessions.delete(id);return null;}return session;}
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
-function requestRole(req){const bearer=req.headers.authorization?.replace(/^Bearer /,'')||'';return bearer?role(bearer):identityRole(identity(req));}
+function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
+function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
 function snapshot(req,who){const user=identity(req);return {state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,...(who==='host'&&configured?{keys:keys()}:{})};}
 async function discordAuth(req,res,u){
  if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
@@ -99,7 +100,7 @@ http.createServer(async(req,res)=>{try{
  const who=requestRole(req);
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
-  if(req.headers.origin&&req.headers.origin!==redirectURL?.origin&&!req.headers.authorization?.startsWith('Bearer '))return send(res,403,{error:'Origen inválido.'});
+  if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
   const a=await read(req); // Recheck credentials after awaiting the request body.
   const currentRole=requestRole(req);
