@@ -35,6 +35,16 @@ function apply(s,a,role,now=Date.now()){
   switch(a.type){
    case 'clashMode': {if(!['A','B','both','off'].includes(a.mode))throw Error('Animación inválida.');s.clashMode=a.mode;break;}
    case 'rubrics': {if(s.started)throw Error('El draft ya comenzó.');if(!Array.isArray(a.labels)||a.labels.length!==5||a.labels.some(x=>typeof x!=='string'||!x.trim()||x.length>30))throw Error('Escribe cinco nombres válidos.');s.rubrics=a.labels.map(x=>x.trim());break;}
+   case 'restoreRatings': {
+    if(s.started)throw Error('Solo se pueden restaurar habilidades antes del draft.');
+    if(a.rev!==s.rev)throw Error('El estado cambió. Revisa el respaldo e intenta nuevamente.');
+    if(!Array.isArray(a.rubrics)||a.rubrics.length!==5||!a.rubrics.every((v,i)=>v===s.rubrics[i]))throw Error('Las cinco rúbricas del respaldo deben coincidir en nombre y orden.');
+    if(!a.ratings||typeof a.ratings!=='object'||Array.isArray(a.ratings))throw Error('Respaldo inválido.');
+    const entries=Object.entries(a.ratings);
+    if(!entries.length||entries.length>16||entries.some(([n,v])=>!s.players.includes(n)||Object.hasOwn(Object.prototype,n)||!Array.isArray(v)||v.length!==5||v.some(x=>!Number.isInteger(x)||x<0||x>5)||v.reduce((a,b)=>a+b,0)!==16))throw Error('El respaldo debe contener jugadores actuales y cinco valores de 0 a 5 que sumen 16 por jugador.');
+    for(const [name,values] of entries)s.ratings[name]=values.slice();
+    break;
+   }
    case 'rating': {if(s.started)throw Error('El draft ya comenzó.');if(!s.players.includes(a.name)||!Array.isArray(a.values)||a.values.length!==5||a.values.some(x=>!Number.isInteger(x)||x<0||x>5)||a.values.reduce((x,y)=>x+y,0)!==16)throw Error('Se requieren cinco valores de 0 a 5 que sumen 16.');s.ratings[a.name]=a.values.slice();break;}
    case 'start': if(s.players.length!==16)throw Error('Se necesitan exactamente 16 jugadores.'); if(s.started||!s.players.includes(a.captains?.[0])||!s.players.includes(a.captains?.[1])||a.captains[0]===a.captains[1])throw Error('Elige dos capitanes diferentes.'); s.captains=a.captains.slice(0,2);s.first=a.first===1?1:0;s.started=true;s.picks=[];s.groups=null;s.clock=newClock(now);break;
    case 'rename': {if(s.started)throw Error('El draft ya comenzó.');const n=String(a.name||'').trim(),i=s.players.indexOf(a.oldName);if(i<0||!n||Object.hasOwn(Object.prototype,n)||n.length>35||s.players.some((p,j)=>j!==i&&p.toLowerCase()===n.toLowerCase()))throw Error('Nombre inválido o repetido.');s.players[i]=n;if(s.ratings[a.oldName]){s.ratings[n]=s.ratings[a.oldName];delete s.ratings[a.oldName];}break;}
