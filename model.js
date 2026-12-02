@@ -1,4 +1,11 @@
 const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Jugador #16'];
+const GAME_CATALOG=Object.freeze([
+ Object.freeze({id:'fall-guys',name:'Fall Guys',size:4}),
+ Object.freeze({id:'duck-game',name:'Duck Game',size:2}),
+ Object.freeze({id:'shellshock-live',name:'ShellShock Live',size:4}),
+ Object.freeze({id:'trivia-murder-party-2',name:'Trivia Murder Party 2',size:4})
+]);
+function gameById(id){return GAME_CATALOG.find(g=>g.id===id);}
 function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Carisma','Skill Individual','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:3};}
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
@@ -83,9 +90,25 @@ function apply(s,a,role,now=Date.now()){
    case 'appearanceLimit': {if(!Number.isInteger(a.limit)||a.limit<1||a.limit>30)throw Error('El límite debe ser de 1 a 30 participaciones.');if(s.players.some(n=>appearances(s,n)>a.limit))throw Error('No puedes reducir el límite por debajo de las participaciones ya reservadas o jugadas.');s.appearanceLimit=a.limit;break;}
    case 'groupRound': {
     requireGroups(s);if(a.rev!==s.rev)throw Error('El estado cambió; vuelve a revisar la ronda.');
-    const title=String(a.title||'').trim();if(!title||title.length>80||!['blue','red','draw','pending'].includes(a.winner))throw Error('Nombre de ronda o resultado inválido.');
-    if(a.index===undefined){if(s.groups.rounds.length>=100)throw Error('Máximo 100 rondas.');if(!Number.isInteger(a.size)||a.size<1||a.size>8||a.winner!=='pending')throw Error('Elige un formato de 1 a 8 jugadores por equipo.');s.groups.rounds.push({id:s.groups.nextRoundId++,title,winner:'pending',size:a.size,lineups:[[],[]],locked:false});}
-    else{if(!Number.isInteger(a.index)||a.index<0||a.index>=s.groups.rounds.length)throw Error('Ronda inválida.');const r=s.groups.rounds[a.index];if(r.id!==a.id)throw Error('La ronda cambió.');if(!r.legacy&&!r.locked&&a.winner!=='pending')throw Error('Bloquea ambas alineaciones antes de registrar el resultado.');r.title=title;r.winner=a.winner;}break;
+    const game=a.index===undefined?gameById(a.gameId):null;
+    const title=String(a.title||game?.name||'').trim();if(!title||title.length>80||!['blue','red','draw','pending'].includes(a.winner))throw Error('Nombre de ronda o resultado inválido.');
+    if(a.index===undefined){
+     if(s.groups.rounds.length>=100)throw Error('Máximo 100 rondas.');
+     if(!game)throw Error('Selecciona un juego del catálogo.');
+     const size=a.size===undefined?game.size:a.size;
+     if(!Number.isInteger(size)||size<1||size>8||a.winner!=='pending')throw Error('Elige un formato de 1 a 8 jugadores por equipo.');
+     s.groups.rounds.push({id:s.groups.nextRoundId++,gameId:game.id,title,winner:'pending',size,lineups:[[],[]],locked:false});
+    }else{
+     if(!Number.isInteger(a.index)||a.index<0||a.index>=s.groups.rounds.length)throw Error('Ronda inválida.');
+     const r=s.groups.rounds[a.index];if(r.id!==a.id)throw Error('La ronda cambió.');
+     if(!r.legacy&&!r.locked&&a.winner!=='pending')throw Error('Bloquea ambas alineaciones antes de registrar el resultado.');
+     if(a.size!==undefined&&a.size!==r.size){
+      if(r.legacy||r.locked||r.lineups.some(l=>l.length))throw Error('Libera ambas alineaciones antes de cambiar el formato de una ronda abierta.');
+      if(!Number.isInteger(a.size)||a.size<1||a.size>8)throw Error('Formato inválido.');
+      r.size=a.size;
+     }
+     r.title=title;r.winner=a.winner;
+    }break;
    }
    case 'groupLock': {
     const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending')throw Error('La ronda cambió o ya está bloqueada.');
@@ -101,4 +124,4 @@ function apply(s,a,role,now=Date.now()){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,apply,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,apply,clockInfo,draftComplete,upgradeState};
