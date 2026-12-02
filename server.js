@@ -1,24 +1,46 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {initial,apply}=require('./model');
-const rooms=new Map(),html=fs.readFileSync(path.join(__dirname,'index.html'));
+const html=fs.readFileSync(path.join(__dirname,'index.html'));
+const admin=process.env.ADMIN_TOKEN||'';
+const configured=admin.length>=32;
+const dir=process.env.DATA_DIR||path.join(__dirname,'data');
+fs.mkdirSync(dir,{recursive:true});
+const db=path.join(dir,'draft.json');
 const token=()=>crypto.randomBytes(24).toString('hex');
-function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
-function role(r,t){return t&&t===r.keys.host?'host':t&&t===r.keys.blue?'0':t&&t===r.keys.red?'1':'viewer';}
+let record;
+try{record=JSON.parse(fs.readFileSync(db,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;record={state:initial(),epoch:token()};}
+if(!record.state||typeof record.epoch!=='string')throw Error('Invalid draft storage');
+function persist(next){const temp=db+'.tmp';fs.writeFileSync(temp,JSON.stringify(next),{mode:0o600});fs.renameSync(temp,db);record=next;}
+if(!fs.existsSync(db))persist(record);
+function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
+function equal(a,b){if(!a||!b)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);}
+function keys(){return {blue:crypto.createHmac('sha256',admin).update(record.epoch+':blue').digest('hex'),red:crypto.createHmac('sha256',admin).update(record.epoch+':red').digest('hex')};}
+function role(t){if(!configured)return 'viewer';if(equal(t,admin))return 'host';const k=keys();return equal(t,k.blue)?'0':equal(t,k.red)?'1':'viewer';}
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
- if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end(html);}
+ if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/soundtrack.mp3'){
   const file=path.join(__dirname,'assets','soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
   if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}if(m[1]){start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end);}else start=Math.max(0,size-Number(m[2]));if(start>=size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`;}
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
- if(req.method==='POST'&&u.pathname==='/api/rooms'){
-  if(rooms.size>=100)return send(res,503,{error:'Demasiadas salas activas.'});let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));const r={state:initial(),keys:{host:token(),blue:token(),red:token()}};rooms.set(code,r);return send(res,201,{code,keys:r.keys,state:r.state});
+ if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
+ const who=role(req.headers.authorization?.replace(/^Bearer /,'')||'');
+ if(req.method==='GET')return send(res,200,{state:record.state,role:who,...(who==='host'?{keys:keys()}:{})});
+ if(req.method==='POST'){
+  if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
+  const a=await read(req); // Recheck credentials after awaiting the request body.
+  const currentRole=role(req.headers.authorization?.replace(/^Bearer /,'')||'');
+  if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
+  if(who!=='host'&&a.type!=='pick')return send(res,403,{error:'Solo el organizador puede hacer esto.'});
+  if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
+  const next=structuredClone(record);
+  if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
+  else {apply(next.state,a,who);if(a.type==='reset')next.epoch=token();}
+  persist(next);return send(res,200,{state:record.state,role:who,...(who==='host'?{keys:keys()}:{})});
  }
- const m=u.pathname.match(/^\/api\/rooms\/([A-F0-9]{6})$/);if(!m)return send(res,404,{error:'No encontrado.'});const r=rooms.get(m[1]);if(!r)return send(res,404,{error:'La sala no existe o se reinició el servidor.'});const who=role(r,req.headers.authorization?.replace(/^Bearer /,''));
- if(req.method==='GET')return send(res,200,{state:r.state,role:who,...(who==='host'?{keys:r.keys}:{})});
- if(req.method==='POST'){if(who==='viewer')return send(res,403,{error:'Solo los capitanes u organizador pueden elegir.'});const a=await read(req);apply(r.state,a,who);return send(res,200,{state:r.state,role:who});}return send(res,405,{error:'Método inválido.'});
+ return send(res,405,{error:'Método inválido.'});
  }catch(e){return send(res,400,{error:e.message});}}).listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('Burundis Draft en puerto '+(process.env.PORT||3000)));
