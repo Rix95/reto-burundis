@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState}=require('./model');
+const {initial,apply,upgradeState,draftComplete}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
@@ -21,9 +21,73 @@ function send(res,status,data){res.writeHead(status,{'Content-Type':'application
 function equal(a,b){if(!a||!b)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function keys(){return {blue:crypto.createHmac('sha256',admin).update(record.epoch+':blue').digest('hex'),red:crypto.createHmac('sha256',admin).update(record.epoch+':red').digest('hex')};}
 function role(t){if(!configured)return 'viewer';if(equal(t,admin))return 'host';const k=keys();return equal(t,k.blue)?'0':equal(t,k.red)?'1':'viewer';}
+// Discord identity is verified server-side. No Discord tokens are stored.
+const discordClient=process.env.DISCORD_CLIENT_ID||'',discordSecret=process.env.DISCORD_CLIENT_SECRET||'';
+const discordRedirect=process.env.DISCORD_REDIRECT_URI||'';
+const snowflake=x=>typeof x==='string'&&/^\d{17,20}$/.test(x);
+const discordAdmins=new Set((process.env.DISCORD_ADMIN_IDS||'').split(',').map(x=>x.trim()).filter(snowflake));
+const discordPlayers=Object.create(null);
+try{const mapping=JSON.parse(process.env.DISCORD_PLAYER_IDS||'{}');for(const [name,id] of Object.entries(mapping)){if(!snowflake(id)||Object.values(discordPlayers).includes(id))throw Error();discordPlayers[name]=id;}}catch{throw Error('DISCORD_PLAYER_IDS must map unique player names to Discord ID strings');}
+let redirectURL=null;try{const u=new URL(discordRedirect);if((u.protocol==='https:'||(u.protocol==='http:'&&u.hostname==='localhost'))&&u.pathname==='/auth/discord/callback'&&!u.search&&!u.hash&&!u.username&&!u.password)redirectURL=u;}catch{}
+const discordEnabled=!!(snowflake(discordClient)&&discordSecret&&redirectURL);
+const secureCookie=redirectURL?.protocol==='https:';
+const pending=new Map(),sessions=new Map(),SESSION_MS=12*60*60*1000;
+function prune(map){const now=Date.now();for(const [key,value] of map)if(value.expires<=now)map.delete(key);}
+function cookie(req,name){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';}
+function setCookie(name,value,age){return name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(secureCookie?'; Secure':'');}
+function redirect(res,to,cookies=[]){res.writeHead(303,{'Location':to,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();}
+function identity(req){const id=cookie(req,'burundis_session');const session=sessions.get(id);if(!session||session.expires<=Date.now()){sessions.delete(id);return null;}return session;}
+function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
+function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
+function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
+function snapshot(req,who){const user=identity(req);return {state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,...(who==='host'&&configured?{keys:keys()}:{})};}
+async function discordAuth(req,res,u){
+ if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
+  if(req.headers['x-burundis-action']!=='logout'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin))return send(res,403,{error:'Solicitud inválida.'});
+  sessions.delete(cookie(req,'burundis_session'));res.setHeader('Set-Cookie',setCookie('burundis_session','',0));return send(res,200,{ok:true});
+ }
+ if(!discordEnabled)return send(res,503,{error:'Discord aún no está configurado.'});
+ if(req.method!=='GET')return send(res,405,{error:'Método inválido.'});
+ if(u.pathname==='/auth/discord'){
+  prune(pending);prune(sessions);if(pending.size>=1000)return send(res,429,{error:'Intenta más tarde.'});
+  const state=token(),verifier=crypto.randomBytes(32).toString('base64url'),challenge=crypto.createHash('sha256').update(verifier).digest('base64url');
+  pending.set(state,{expires:Date.now()+600000,verifier});
+  const url=new URL('https://discord.com/oauth2/authorize');url.search=new URLSearchParams({client_id:discordClient,response_type:'code',redirect_uri:discordRedirect,scope:'identify',state,code_challenge:challenge,code_challenge_method:'S256'}).toString();
+  return redirect(res,url.toString(),[setCookie('burundis_oauth',state,600)]);
+ }
+ if(u.pathname==='/auth/discord/callback'){
+  const state=u.searchParams.get('state')||'',entry=pending.get(state),clear=setCookie('burundis_oauth','',0);
+  if(!entry||entry.expires<=Date.now()||!equal(state,cookie(req,'burundis_oauth')))return redirect(res,'/?discord=error',[clear]);
+  pending.delete(state);if(!u.searchParams.get('code'))return redirect(res,'/?discord=cancelled',[clear]);
+  try{
+   const exchange=await fetch('https://discord.com/api/oauth2/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:discordClient,client_secret:discordSecret,grant_type:'authorization_code',code:u.searchParams.get('code'),redirect_uri:discordRedirect,code_verifier:entry.verifier}),signal:AbortSignal.timeout(10000)});
+   if(!exchange.ok)throw Error('exchange');const credentials=await exchange.json();
+   const response=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+credentials.access_token},signal:AbortSignal.timeout(10000)});
+   if(!response.ok)throw Error('identity');const user=await response.json();if(!snowflake(user.id)||typeof user.username!=='string')throw Error('identity');
+   prune(sessions);if(sessions.size>=2000)throw Error('capacity');sessions.delete(cookie(req,'burundis_session'));const sid=token();sessions.set(sid,{id:user.id,username:user.username,expires:Date.now()+SESSION_MS});
+   return redirect(res,'/?discord=ok',[clear,setCookie('burundis_session',sid,SESSION_MS/1000)]);
+  }catch{return redirect(res,'/?discord=error',[clear]);}
+ }
+ return send(res,404,{error:'No encontrado.'});
+}
+// Optional announcements: only public event data, never credentials or account IDs.
+let webhookURL=null;try{const u=new URL(process.env.DISCORD_WEBHOOK_URL||'');if(u.origin==='https://discord.com'&&/^\/api\/(?:v10\/)?webhooks\/\d{17,20}\/[\w.-]+$/.test(u.pathname)&&!u.username&&!u.password){u.search='wait=true';u.hash='';webhookURL=u.toString();}}catch{}
+let announcementQueue=Promise.resolve(),queued=0;
+function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;announcementQueue=announcementQueue.then(async()=>{try{const payload={username:'Burundis Bot',content:text,allowed_mentions:{parse:[]}};const response=await fetch(webhookURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});if(!response.ok)console.warn('Discord announcement failed:',response.status);}catch{console.warn('Discord announcement unavailable');}finally{queued--;}});}
+function announceAction(before,after,a){
+ const team=i=>i===0?'AZUL':'ROJO',winner={blue:'Equipo azul',red:'Equipo rojo',draw:'Empate',pending:'Pendiente'};
+ if(a.type==='start')announcement('👑 **DRAFT INICIADO** — Azul: '+after.captains[0]+' · Rojo: '+after.captains[1]);
+ if(a.type==='pick'){const p=after.picks.at(-1);announcement('**PICK '+after.picks.length+'/14** · Equipo '+team(p.team)+' — '+p.name);if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
+ if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
+ if(a.type==='reset')announcement('El organizador reinició la competencia.');
+ if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
+ if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index];if(r.winner!=='pending'&&(!old||old.winner!==r.winner||old.title!==r.title))announcement('🏆 **'+(old?'RESULTADO ACTUALIZADO':'RESULTADO')+'** — '+r.title+' · '+winner[r.winner]);else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
+ if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
+}
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');
+ if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/soundtrack.mp3'){
@@ -33,19 +97,20 @@ http.createServer(async(req,res)=>{try{
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
- const who=role(req.headers.authorization?.replace(/^Bearer /,'')||'');
- if(req.method==='GET')return send(res,200,{state:record.state,serverNow:Date.now(),role:who,...(who==='host'?{keys:keys()}:{})});
+ const who=requestRole(req);
+ if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
+  if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
   const a=await read(req); // Recheck credentials after awaiting the request body.
-  const currentRole=role(req.headers.authorization?.replace(/^Bearer /,'')||'');
+  const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   if(who!=='host'&&a.type!=='pick')return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
-  const next=structuredClone(record);
+  const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
   else {apply(next.state,a,who);if(a.type==='reset')next.epoch=token();}
-  persist(next);return send(res,200,{state:record.state,serverNow:Date.now(),role:who,...(who==='host'?{keys:keys()}:{})});
+  persist(next);announceAction(before,record.state,a);return send(res,200,snapshot(req,requestRole(req)));
  }
  return send(res,405,{error:'Método inválido.'});
  }catch(e){return send(res,400,{error:e.message});}}).listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('Burundis Draft en puerto '+(process.env.PORT||3000)));
