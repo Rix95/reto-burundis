@@ -11,7 +11,11 @@ let record;
 try{record=JSON.parse(fs.readFileSync(db,'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;record={state:initial(),epoch:token()};}
 if(!record.state||typeof record.epoch!=='string')throw Error('Invalid draft storage');
 function persist(next){const temp=db+'.tmp';fs.writeFileSync(temp,JSON.stringify(next),{mode:0o600});fs.renameSync(temp,db);record=next;}
-if(!fs.existsSync(db))persist(record);
+// Upgrade only the original placeholder labels; keep scores, picks and custom labels.
+const legacyRubrics=['Habilidad A','Habilidad B','Habilidad C','Habilidad D','Habilidad E'];
+const migrateRubrics=Array.isArray(record.state.rubrics)&&record.state.rubrics.length===legacyRubrics.length&&legacyRubrics.every((label,i)=>record.state.rubrics[i]===label);
+if(migrateRubrics){const next=structuredClone(record);next.state.rubrics=initial().rubrics;next.state.rev++;persist(next);}
+else if(!fs.existsSync(db))persist(record);
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
 function equal(a,b){if(!a||!b)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);}
 function keys(){return {blue:crypto.createHmac('sha256',admin).update(record.epoch+':blue').digest('hex'),red:crypto.createHmac('sha256',admin).update(record.epoch+':red').digest('hex')};}
