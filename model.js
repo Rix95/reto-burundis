@@ -34,6 +34,18 @@ function upgradeState(s,now=Date.now()){
  let changed=false;if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=3;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,undefined,true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}return changed;
 }
+function commitPick(s,name,t,now,automatic=false){
+ const pick={name,team:current(s)};if(automatic)pick.automatic=true;
+ s.picks.push(pick);s.clock=draftComplete(s)?null:newClock(now,t.bank);
+ if(draftComplete(s))s.groups=newGroups(s);
+}
+function expirePick(s,now,randomIndex){
+ const t=clockInfo(s,now);if(!t||t.paused||!t.expired)return false;
+ const pool=available(s);if(!pool.length)return false;
+ const index=randomIndex(pool.length);
+ if(!Number.isInteger(index)||index<0||index>=pool.length)throw Error('Invalid random pick index');
+ commitPick(s,pool[index],t,now,true);s.rev++;return true;
+}
 function apply(s,a,role,now=Date.now()){
  if(!a||typeof a.type!=='string')throw Error('Acción inválida.');
  if(a.type==='pick'){
@@ -42,10 +54,8 @@ function apply(s,a,role,now=Date.now()){
   if(a.rev!==s.rev)throw Error('El draft cambió. Selecciona de nuevo.');
   const t=clockInfo(s,now);if(!t)throw Error('Temporizador no disponible.');
   if(t.paused)throw Error('El draft está en pausa.');
-  if(t.expired&&role!=='host')throw Error('Tiempo agotado. Espera al organizador.');
-  s.picks.push({name:a.name,team:current(s)});
-  s.clock=draftComplete(s)?null:newClock(now,t.bank);
-  if(draftComplete(s))s.groups=newGroups(s);
+  if(t.expired)throw Error('Tiempo agotado. Se realizará un pick al azar.');
+  commitPick(s,a.name,t,now);
  }else if(a.type==='groupLineup'){
   const r=managedRound(s,a.id);
   if(r.locked||r.winner!=='pending')throw Error('La alineación de esta ronda está cerrada.');
@@ -124,4 +134,4 @@ function apply(s,a,role,now=Date.now()){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,apply,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,apply,expirePick,clockInfo,draftComplete,upgradeState};
