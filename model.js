@@ -10,7 +10,7 @@ function initial(){return {players:names.slice(),captains:['',''],picks:[],start
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
-function controllerStats(s,members){return {yes:members.filter(n=>s.controllers?.[n]===true).length,no:members.filter(n=>s.controllers?.[n]===false).length,unknown:members.filter(n=>typeof s.controllers?.[n]!=='boolean').length};}
+function controllerStats(s,members){const yes=members.filter(n=>s.controllers?.[n]===true).length;return {yes,no:members.length-yes};}
 function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])&&s.ratings[n].length===5&&s.ratings[n].every(v=>Number.isFinite(v)&&v>=0&&v<=5)),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,controllers:controllerStats(s,members),totals,average:rated.length?totals.map(x=>x/rated.length):null};}
 const PICK_MS=30000, RESERVE_MS=30000;
 function draftComplete(s){return s.started&&available(s).length===0;}
@@ -70,7 +70,7 @@ function apply(s,a,role,now=Date.now()){
    case 'controller': {
     if(s.started)throw Error('El draft ya comenzó.');
     if(!s.players.includes(a.name)||Object.hasOwn(Object.prototype,a.name)||![true,false,null].includes(a.value))throw Error('Disponibilidad de mando inválida.');
-    if(a.value===null)delete s.controllers[a.name];else s.controllers[a.name]=a.value;
+    s.controllers[a.name]=a.value===true;
     break;
    }
    case 'restoreRatings': {
