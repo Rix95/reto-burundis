@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete}=require('./model');
+const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
@@ -77,39 +77,51 @@ function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;a
 function announceAction(before,after,a){
  const team=i=>i===0?'AZUL':'ROJO',winner={blue:'Equipo azul',red:'Equipo rojo',draw:'Empate',pending:'Pendiente'};
  if(a.type==='start')announcement('👑 **DRAFT INICIADO** — Azul: '+after.captains[0]+' · Rojo: '+after.captains[1]);
- if(a.type==='pick'){const p=after.picks.at(-1);announcement('**PICK '+after.picks.length+'/14** · Equipo '+team(p.team)+' — '+p.name);if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
+ if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/14** · Equipo '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index];if(r.winner!=='pending'&&(!old||old.winner!==r.winner||old.title!==r.title))announcement('🏆 **'+(old?'RESULTADO ACTUALIZADO':'RESULTADO')+'** — '+r.title+' · '+winner[r.winner]);else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
 }
+// One authoritative timer per process. Check deadlines again before API actions.
+function advanceExpiredPick(now=Date.now()){
+ const t=clockInfo(record.state,now);if(!t||t.paused||!t.expired)return false;
+ const before=record.state,next=structuredClone(record);
+ if(!expirePick(next.state,now,max=>crypto.randomInt(max)))return false;
+ persist(next);announceAction(before,record.state,{type:'pick'});return true;
+}
+let lastClockError=0;
+const draftTicker=setInterval(()=>{try{advanceExpiredPick();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
+draftTicker.unref();
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');
  if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
- if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/soundtrack.mp3'){
-  const file=path.join(__dirname,'assets','soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
+ if((req.method==='GET'||req.method==='HEAD')&&['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3'].includes(u.pathname)){
+  const file=path.join(__dirname,'assets',u.pathname==='/assets/groups-soundtrack.mp3'?'groups-soundtrack.mp3':'soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
   if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}if(m[1]){start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end);}else start=Math.max(0,size-Number(m[2]));if(start>=size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`;}
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
+ advanceExpiredPick();
  const who=requestRole(req);
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
   if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
-  const a=await read(req); // Recheck credentials after awaiting the request body.
+  const a=await read(req); // Recheck credentials and deadline after awaiting the request body.
+  const now=Date.now();advanceExpiredPick(now);
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   if(who!=='host'&&!['pick','groupLineup'].includes(a.type))return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
   const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
-  else {apply(next.state,a,who);if(a.type==='reset')next.epoch=token();}
+  else {apply(next.state,a,who,now);if(a.type==='reset')next.epoch=token();}
   persist(next);announceAction(before,record.state,a);return send(res,200,snapshot(req,requestRole(req)));
  }
  return send(res,405,{error:'Método inválido.'});

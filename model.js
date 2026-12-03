@@ -10,7 +10,7 @@ function initial(){return {players:names.slice(),captains:['',''],picks:[],start
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
-function controllerStats(s,members){return {yes:members.filter(n=>s.controllers?.[n]===true).length,no:members.filter(n=>s.controllers?.[n]===false).length,unknown:members.filter(n=>typeof s.controllers?.[n]!=='boolean').length};}
+function controllerStats(s,members){const yes=members.filter(n=>s.controllers?.[n]===true).length;return {yes,no:members.length-yes};}
 function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])&&s.ratings[n].length===5&&s.ratings[n].every(v=>Number.isFinite(v)&&v>=0&&v<=5)),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,controllers:controllerStats(s,members),totals,average:rated.length?totals.map(x=>x/rated.length):null};}
 const PICK_MS=30000, RESERVE_MS=30000;
 function draftComplete(s){return s.started&&available(s).length===0;}
@@ -34,6 +34,18 @@ function upgradeState(s,now=Date.now()){
  let changed=false;if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=3;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,undefined,true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}return changed;
 }
+function commitPick(s,name,t,now,automatic=false){
+ const pick={name,team:current(s)};if(automatic)pick.automatic=true;
+ s.picks.push(pick);s.clock=draftComplete(s)?null:newClock(now,t.bank);
+ if(draftComplete(s))s.groups=newGroups(s);
+}
+function expirePick(s,now,randomIndex){
+ const t=clockInfo(s,now);if(!t||t.paused||!t.expired)return false;
+ const pool=available(s);if(!pool.length)return false;
+ const index=randomIndex(pool.length);
+ if(!Number.isInteger(index)||index<0||index>=pool.length)throw Error('Invalid random pick index');
+ commitPick(s,pool[index],t,now,true);s.rev++;return true;
+}
 function apply(s,a,role,now=Date.now()){
  if(!a||typeof a.type!=='string')throw Error('Acción inválida.');
  if(a.type==='pick'){
@@ -42,10 +54,8 @@ function apply(s,a,role,now=Date.now()){
   if(a.rev!==s.rev)throw Error('El draft cambió. Selecciona de nuevo.');
   const t=clockInfo(s,now);if(!t)throw Error('Temporizador no disponible.');
   if(t.paused)throw Error('El draft está en pausa.');
-  if(t.expired&&role!=='host')throw Error('Tiempo agotado. Espera al organizador.');
-  s.picks.push({name:a.name,team:current(s)});
-  s.clock=draftComplete(s)?null:newClock(now,t.bank);
-  if(draftComplete(s))s.groups=newGroups(s);
+  if(t.expired)throw Error('Tiempo agotado. Se realizará un pick al azar.');
+  commitPick(s,a.name,t,now);
  }else if(a.type==='groupLineup'){
   const r=managedRound(s,a.id);
   if(r.locked||r.winner!=='pending')throw Error('La alineación de esta ronda está cerrada.');
@@ -60,7 +70,7 @@ function apply(s,a,role,now=Date.now()){
    case 'controller': {
     if(s.started)throw Error('El draft ya comenzó.');
     if(!s.players.includes(a.name)||Object.hasOwn(Object.prototype,a.name)||![true,false,null].includes(a.value))throw Error('Disponibilidad de mando inválida.');
-    if(a.value===null)delete s.controllers[a.name];else s.controllers[a.name]=a.value;
+    s.controllers[a.name]=a.value===true;
     break;
    }
    case 'restoreRatings': {
@@ -124,4 +134,4 @@ function apply(s,a,role,now=Date.now()){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,apply,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={initial,current,available,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,apply,expirePick,clockInfo,draftComplete,upgradeState};
