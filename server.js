@@ -100,8 +100,8 @@ http.createServer(async(req,res)=>{try{
  if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
- if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/soundtrack.mp3'){
-  const file=path.join(__dirname,'assets','soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
+ if((req.method==='GET'||req.method==='HEAD')&&['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3'].includes(u.pathname)){
+  const file=path.join(__dirname,'assets',u.pathname==='/assets/groups-soundtrack.mp3'?'groups-soundtrack.mp3':'soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
   if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}if(m[1]){start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end);}else start=Math.max(0,size-Number(m[2]));if(start>=size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`;}
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
