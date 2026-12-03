@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick}=require('./model');
+const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
@@ -75,9 +75,9 @@ let webhookURL=null;try{const u=new URL(process.env.DISCORD_WEBHOOK_URL||'');if(
 let announcementQueue=Promise.resolve(),queued=0;
 function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;announcementQueue=announcementQueue.then(async()=>{try{const payload={username:'Burundis Bot',content:text,allowed_mentions:{parse:[]}};const response=await fetch(webhookURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});if(!response.ok)console.warn('Discord announcement failed:',response.status);}catch{console.warn('Discord announcement unavailable');}finally{queued--;}});}
 function announceAction(before,after,a){
- const team=i=>i===0?'AZUL':'ROJO',winner={blue:'Equipo azul',red:'Equipo rojo',draw:'Empate',pending:'Pendiente'};
- if(a.type==='start')announcement('👑 **DRAFT INICIADO** — Azul: '+after.captains[0]+' · Rojo: '+after.captains[1]);
- if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/14** · Equipo '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
+ const team=i=>teamLabel(after,i),winner={blue:team(0),red:team(1),draw:'Empate',pending:'Pendiente'};
+ if(a.type==='start')announcement('👑 **DRAFT INICIADO** — '+team(0)+' vs. '+team(1));
+ if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/14** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}

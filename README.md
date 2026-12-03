@@ -56,3 +56,6 @@ El icono verde representa exclusivamente el valor true; el rojo representa false
 
 ## Música de la fase de grupos
 El draft conserva assets/soundtrack.mp3. Al entrar a grupos después del Team Clash (si está habilitado), cambia automáticamente a assets/groups-soundtrack.mp3 y conserva el volumen, silencio y estado de reproducción de cada navegador. Consultar el historial del draft después de comenzar grupos no cambia la música de vuelta; reiniciar el draft sí. Ambos archivos admiten streaming HTTP con Range y HEAD. Para habilitar la nueva pista, añadir el MP3 suministrado por el organizador en assets/groups-soundtrack.mp3 antes de desplegar. Docker ya copia assets/. Si falta el archivo, la interfaz muestra que la música de grupos no está disponible, sin sustituirla silenciosamente por la anterior. No requiere variables nuevas ni reiniciar datos. El navegador puede requerir interacción para reproducir audio.
+
+## V9.7 — Nombres de equipos
+Los equipos se identifican automáticamente como Equipo <capitán> en el draft, reservas, historial, comparativa, animaciones, grupos, alineaciones, resultados y anuncios nuevos de Discord. Azul y rojo se mantienen como colores e identificadores internos, y como nombres provisionales antes de elegir capitanes. No se modifican los datos persistidos ni se requiere reiniciar el draft.
