@@ -83,3 +83,6 @@ Añadir el archivo preparado team-artwork.webp a assets/teams/team-artwork.webp 
 
 ## V9.12 — Logos sin placa de capitán
 Las ilustraciones usan un recorte por equipo del atlas existente, ocultando la placa inferior CAP sin cambiar el WebP ni requerir una nueva carga. El nombre del equipo y su ilustración se conservan. Aplica a la vista previa, draft, marcador y Team Clash. El archivo fuente sigue conteniendo la placa; solo se modifica la presentación.
+
+## V9.13 — Recuperación de conexión
+El cliente verifica Content-Type, código HTTP y estructura JSON de /api/draft antes de aplicar el estado. Las páginas HTML de error de proxies, JSON inválido y tiempos de espera muestran un mensaje legible. Los GET fallidos se reintentan con espera creciente hasta 15 segundos, sin borrar la última vista; el aviso de conexión desaparece al recuperar el estado. No se reintentan automáticamente POST, ya que una operación podría haberse guardado aunque se pierda su respuesta. Los avisos de validación y permisos se mantienen separados. No cambia el servidor ni los datos persistidos. Si Render devuelve HTML de forma persistente, revisar estado del servicio y logs: este cambio no corrige por sí solo una caída de infraestructura.
