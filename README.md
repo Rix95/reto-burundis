@@ -65,3 +65,6 @@ El resultado aleatorio sigue siendo único, seleccionado y persistido por el ser
 
 ### Vista principal de grupos
 El panel de minijuegos aparece directamente debajo del marcador, con la rueda, ronda activa y formato; los controles del organizador para sortear, previsualizar o elegir manualmente están en el mismo panel. Todos los participantes pueden ver el panel; la administración sigue restringida al organizador. Sección de rondas y alineaciones antes de los equipos. Al cerrar la animación oficial vuelve al panel principal. El botón de sorteo y la creación manual se deshabilitan mientras el servidor mantiene un sorteo en curso y se habilitan tras el revealAt. No cambia ninguna regla ni dato persistido.
+
+### Panel compacto de grupos
+La rueda SVG solo se muestra durante el sorteo cinematográfico o su vista previa local. El panel superior conserva el reto actual, formato, enlace a alineaciones y acciones del organizador, sin mostrar una rueda permanente ni la lista de candidatos. No se modifican las reglas del sorteo ni la persistencia.
