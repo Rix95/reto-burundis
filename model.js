@@ -29,7 +29,7 @@ const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
  ["siner",Object.freeze({"name":"Las Cenizas del Phoenix","color":"#FF8844","emblem":"phoenix"})],
  ["marmota hawaiana",Object.freeze({"name":"Los Inazuna Hawaianos","color":"#06B6D4","emblem":"soccer"})],
  ["fake saint",Object.freeze({"name":"Los PrimoHermanos","color":"#94A3B8","emblem":"plug"})],
- ["joker",Object.freeze({"name":"Team Bukele","color":"#38BDF8","emblem":"flag"})],
+ ["joker",Object.freeze({"name":"Team Bukele","color":"#38BDF8","emblem":"monogram"})],
  ["xibalba",Object.freeze({"name":"Team Targaryen","color":"#D84A5B","emblem":"dragon"})],
  ["dreiniac",Object.freeze({"name":"Team Canada","color":"#E23850","emblem":"maple"})],
  ["xaerlan",Object.freeze({"name":"Los Enfermitos del Hollow Knight","color":"#D4D9FF","emblem":"mask"})]
