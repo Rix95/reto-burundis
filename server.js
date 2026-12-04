@@ -1,6 +1,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
+let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const teamLogoFiles=new Set([...Object.values(TEAM_IDENTITIES).map(i=>i.emblem+'.svg'),'shield-blue.svg','shield-red.svg']);
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
@@ -41,7 +42,7 @@ function identity(req){const id=cookie(req,'burundis_session');const session=ses
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
 function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
 function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
-function snapshot(req,who){const user=identity(req);return {state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,...(who==='host'&&configured?{keys:keys()}:{})};}
+function snapshot(req,who){const user=identity(req);return {state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,teamArtworkAvailable:!!teamArtwork,...(who==='host'&&configured?{keys:keys()}:{})};}
 async function discordAuth(req,res,u){
  if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
   if(req.headers['x-burundis-action']!=='logout'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin))return send(res,403,{error:'Solicitud inválida.'});
@@ -102,6 +103,11 @@ http.createServer(async(req,res)=>{try{
  if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
+ if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/teams/team-artwork.webp'){
+  if(!teamArtwork)return send(res,404,{error:'Ilustraciones de equipos pendientes.'});
+  res.writeHead(200,{'Content-Type':'image/webp','Content-Length':teamArtwork.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});
+  return res.end(req.method==='HEAD'?undefined:teamArtwork);
+ }
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname.startsWith('/assets/teams/')){
   const name=u.pathname.slice('/assets/teams/'.length);if(!teamLogoFiles.has(name))return send(res,404,{error:'No encontrado.'});
   let data;try{data=fs.readFileSync(path.join(__dirname,'assets','teams',name));}catch{return send(res,404,{error:'Escudo no disponible.'});}
