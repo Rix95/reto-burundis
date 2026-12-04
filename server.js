@@ -81,6 +81,7 @@ function announceAction(before,after,a){
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
+ if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+r.size+' vs '+r.size);}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index];if(r.winner!=='pending'&&(!old||old.winner!==r.winner||old.title!==r.title))announcement('🏆 **'+(old?'RESULTADO ACTUALIZADO':'RESULTADO')+'** — '+r.title+' · '+winner[r.winner]);else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
 }
@@ -121,7 +122,7 @@ http.createServer(async(req,res)=>{try{
   if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
   const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
-  else {apply(next.state,a,who,now);if(a.type==='reset')next.epoch=token();}
+  else {apply(next.state,a,who,now,max=>crypto.randomInt(max));if(a.type==='reset')next.epoch=token();}
   persist(next);announceAction(before,record.state,a);return send(res,200,snapshot(req,requestRole(req)));
  }
  return send(res,405,{error:'Método inválido.'});
