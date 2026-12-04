@@ -68,3 +68,6 @@ El panel de minijuegos aparece directamente debajo del marcador, con la rueda, r
 
 ### Panel compacto de grupos
 La rueda SVG solo se muestra durante el sorteo cinematográfico o su vista previa local. El panel superior conserva el reto actual, formato, enlace a alineaciones y acciones del organizador, sin mostrar una rueda permanente ni la lista de candidatos. No se modifican las reglas del sorteo ni la persistencia.
+
+## V9.7 — Nombres de equipos
+Los equipos se identifican automáticamente como Equipo <capitán> en el draft, reservas, historial, comparativa, animaciones, grupos, alineaciones, resultados y anuncios nuevos de Discord. Azul y rojo se mantienen como colores e identificadores internos, y como nombres provisionales antes de elegir capitanes. No se modifican los datos persistidos ni se requiere reiniciar el draft.
