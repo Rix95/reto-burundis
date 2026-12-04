@@ -16,7 +16,31 @@ function chooseIndex(randomIndex,max){if(typeof randomIndex!=='function')throw E
 function initial(){return {players:names.slice(),captains:['',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Carisma','Skill Individual','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:3,gameRules:{}};}
 function current(s){return (s.first+s.picks.length)%2;}
 function available(s){return s.players.filter(n=>!s.captains.includes(n)&&!s.picks.some(p=>p.name===n));}
-function teamLabel(s,i){return 'Equipo '+(s.captains?.[i]||(i===1?'Rojo':'Azul'));}
+const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
+ ["rix",Object.freeze({"name":"Los Reales de Rix","color":"#D4AF37","emblem":"crown"})],
+ ["tht",Object.freeze({"name":"Los Cangreburguitos","color":"#FF6666","emblem":"crab"})],
+ ["johnzx",Object.freeze({"name":"Los Verdes del Johnzx","color":"#22C55E","emblem":"aura"})],
+ ["exait",Object.freeze({"name":"Los Payasos de Exait","color":"#A855F7","emblem":"clown"})],
+ ["sailant",Object.freeze({"name":"Las Jurisprudencias de Sailant","color":"#6091FF","emblem":"scales"})],
+ ["futter",Object.freeze({"name":"Fuerza GeForce","color":"#A3E635","emblem":"chip"})],
+ ["tatch",Object.freeze({"name":"Los Chalanes del Tatch","color":"#F59E0B","emblem":"helmet"})],
+ ["cameliagamer",Object.freeze({"name":"Los Chicos del TikTok","color":"#EC4899","emblem":"music"})],
+ ["jova",Object.freeze({"name":"Los Paqueteros del Jova","color":"#FFE600","emblem":"parcel"})],
+ ["siner",Object.freeze({"name":"Las Cenizas del Phoenix","color":"#FF8844","emblem":"phoenix"})],
+ ["marmota hawaiana",Object.freeze({"name":"Los Inazuna Hawaianos","color":"#06B6D4","emblem":"soccer"})],
+ ["fake saint",Object.freeze({"name":"Los PrimoHermanos","color":"#94A3B8","emblem":"plug"})],
+ ["joker",Object.freeze({"name":"Team Bukele","color":"#38BDF8","emblem":"monogram"})],
+ ["xibalba",Object.freeze({"name":"Team Targaryen","color":"#D84A5B","emblem":"dragon"})],
+ ["dreiniac",Object.freeze({"name":"Team Canada","color":"#E23850","emblem":"maple"})],
+ ["xaerlan",Object.freeze({"name":"Los Enfermitos del Hollow Knight","color":"#D4D9FF","emblem":"mask"})]
+]));
+function captainIdentity(captain,i=0){
+ const key=typeof captain==='string'?captain.trim().toLowerCase():'';
+ if(Object.hasOwn(TEAM_IDENTITIES,key))return TEAM_IDENTITIES[key];
+ return {name:'Equipo '+(captain||(i===1?'Rojo':'Azul')),color:i===1?'#ff7c92':'#65b6ff',emblem:'shield'};
+}
+function teamIdentity(s,i){return captainIdentity(s.captains?.[i],i);}
+function teamLabel(s,i){return teamIdentity(s,i).name;}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
 function controllerStats(s,members){const yes=members.filter(n=>s.controllers?.[n]===true).length;return {yes,no:members.length-yes};}
 function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])&&s.ratings[n].length===5&&s.ratings[n].every(v=>Number.isFinite(v)&&v>=0&&v<=5)),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,controllers:controllerStats(s,members),totals,average:rated.length?totals.map(x=>x/rated.length):null};}
@@ -161,4 +185,4 @@ function apply(s,a,role,now=Date.now(),randomIndex){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={initial,current,available,teamLabel,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={initial,current,available,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};

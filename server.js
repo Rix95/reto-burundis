@@ -1,6 +1,7 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel}=require('./model');
+const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
+const teamLogoFiles=new Set([...Object.values(TEAM_IDENTITIES).map(i=>i.emblem+'.svg'),'shield-blue.svg','shield-red.svg']);
 const admin=process.env.ADMIN_TOKEN||'';
 const configured=admin.length>=32;
 const dir=process.env.DATA_DIR||path.join(__dirname,'data');
@@ -101,6 +102,12 @@ http.createServer(async(req,res)=>{try{
  if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
+ if((req.method==='GET'||req.method==='HEAD')&&u.pathname.startsWith('/assets/teams/')){
+  const name=u.pathname.slice('/assets/teams/'.length);if(!teamLogoFiles.has(name))return send(res,404,{error:'No encontrado.'});
+  let data;try{data=fs.readFileSync(path.join(__dirname,'assets','teams',name));}catch{return send(res,404,{error:'Escudo no disponible.'});}
+  res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Content-Length':data.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'none'; sandbox"});
+  return res.end(req.method==='HEAD'?undefined:data);
+ }
  if((req.method==='GET'||req.method==='HEAD')&&['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3'].includes(u.pathname)){
   const file=path.join(__dirname,'assets',u.pathname==='/assets/groups-soundtrack.mp3'?'groups-soundtrack.mp3':'soundtrack.mp3');let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
