@@ -94,3 +94,7 @@ Cuatro equipos por defecto (16 participantes, cuatro capitanes y tres picks por 
 
 ## V10.1 — Championship
 Clasificación por victorias (1 punto), pestañas Partidas/Resultados/Equipos, 5 participaciones por jugador, enfrentamientos de 2–4 equipos, límite de partidas configurable y eliminación del último tras completar la fase. Empates requieren desempate. Ceremonia de retratos monocromáticos, audio opcional en assets/elimination-soundtrack.mp3 (añadir archivo autorizado manualmente). No se incluye música de terceros. Los resultados previos se conservan; la clasificación usa victorias existentes.
+
+
+## V10.2 — Ajustes y presentación
+Ceremonia con volumen inicial 20%, silencio persistente por navegador, botón de reproducción/pausa y controles que no se recrean al cambiar retrato. Eliminación manual por organizador, cancela partidas pendientes del equipo; conserva resultados y usos ya bloqueados. Requisitos editables por juego (máximo total, teclado total y por equipo, solo mando); se guardan en nuevas rondas y se validan en servidor. Valores iniciales permisivos hasta que el organizador los configure. Revisión CSS de tablas, tarjetas, formularios y diseño móvil.
