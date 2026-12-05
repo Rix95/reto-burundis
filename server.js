@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
+const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const teamLogoFiles=new Set([...Object.values(TEAM_IDENTITIES).map(i=>i.emblem+'.svg'),'shield-blue.svg','shield-red.svg']);
@@ -95,8 +95,9 @@ function advanceExpiredPick(now=Date.now()){
  if(!expirePick(next.state,now,max=>crypto.randomInt(max)))return false;
  persist(next);announceAction(before,record.state,{type:'pick'});return true;
 }
+function advanceExpiredLineups(now=Date.now()){if(!record.state.groups?.rounds.some(r=>r.winner==='pending'&&!r.locked&&!r.lineupResolved&&Number.isFinite(r.lineupDeadline)&&now>=r.lineupDeadline))return false;const next=structuredClone(record);if(!expireLineups(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
 let lastClockError=0;
-const draftTicker=setInterval(()=>{try{advanceExpiredPick();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
+const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
 draftTicker.unref();
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
@@ -128,18 +129,18 @@ http.createServer(async(req,res)=>{try{
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
- advanceExpiredPick();
+ advanceExpiredPick();advanceExpiredLineups();
  const who=requestRole(req);
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
   if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
   const a=await read(req); // Recheck credentials and deadline after awaiting the request body.
-  const now=Date.now();advanceExpiredPick(now);
+  const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   if(who!=='host'&&!['pick','groupLineup'].includes(a.type))return send(res,403,{error:'Solo el organizador puede hacer esto.'});
-  if(a.type==='pick'&&who!=='host'&&String((record.state.first+record.state.picks.length)%2)!==who)return send(res,403,{error:'No es tu turno.'});
+  if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});
   const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
   else {apply(next.state,a,who,now,max=>crypto.randomInt(max));if(a.type==='reset')next.epoch=token();}

@@ -76,8 +76,29 @@ function managedRound(s,id){requireGroups(s);const r=s.groups.rounds.find(r=>r.i
 function roundRules(s,r){return r.requirements||gameRule(s,r.gameId);}
 function eligiblePlayers(s,team,rule,exceptId=null){return teamMembers(s,team).filter(n=>!s.groups?.players[n]?.eliminated&&appearances(s,n,exceptId)<s.appearanceLimit&&(!rule.controllerOnly||s.controllers[n]===true));}
 function maxGameSize(s,teams,rule,exceptId=null){if(teams.length<2)return 0;const counts=teams.map(i=>{const pool=eligiblePlayers(s,i,rule,exceptId),pads=pool.filter(n=>s.controllers[n]===true).length;return {pads,total:Math.min(pool.length,pads+rule.maxKeyboardPerTeam)};});let size=Math.min(Math.floor(rule.maxPlayers/teams.length),...counts.map(c=>c.total));while(size>0&&counts.reduce((sum,c)=>sum+Math.max(0,size-c.pads),0)>rule.maxKeyboard)size--;return size;}
+const LINEUP_MS=120000;
+function lineupOpen(r,now=Date.now()){return !r.locked&&r.winner==='pending'&&(!Number.isFinite(r.lineupDeadline)||(now>=(r.roulette?.revealAt||0)&&now<r.lineupDeadline));}
+function lineupPending(s,r){return matchTeams(s,r).filter(i=>!r.lineups[i]?.length);}
+function lineupBusy(s){return (s.groups?.rounds||[]).some(r=>r.winner==='pending'&&!r.locked&&Number.isFinite(r.lineupDeadline)&&!r.lineupResolved&&lineupPending(s,r).length);}
+function minimumKeyboard(s,r,team){const rule=roundRules(s,r),pool=eligiblePlayers(s,team,rule,r.id);return pool.some(n=>s.controllers[n]===true)?0:pool.length&&rule.maxKeyboardPerTeam>0?1:Infinity;}
+function preservePending(s,r,team,names){if(!Number.isFinite(r.lineupDeadline))return;const rule=roundRules(s,r);const used=matchTeams(s,r).filter(i=>i!==team).flatMap(i=>r.lineups[i]||[]).concat(names).filter(n=>s.controllers[n]!==true).length;const need=lineupPending(s,r).filter(i=>i!==team).reduce((sum,i)=>sum+minimumKeyboard(s,r,i),0);if(used+need>rule.maxKeyboard)throw Error('Reserva cupo de teclado para los equipos pendientes.');}
+function expireLineups(s,now,randomIndex){
+ let changed=false;for(const r of s.groups?.rounds||[]){
+ if(r.locked||r.winner!=='pending'||r.lineupResolved||!Number.isFinite(r.lineupDeadline)||now<r.lineupDeadline)continue;
+ const pending=lineupPending(s,r),rule=roundRules(s,r);r.automaticLineups=[];r.lineupFailures=[];
+ // Randomize team order and candidates; reserve a minimum keyboard slot for remaining teams.
+ while(pending.length){const team=pending.splice(chooseIndex(randomIndex,pending.length),1)[0],pool=eligiblePlayers(s,team,rule,r.id).slice(),selected=[];
+ const otherKeys=matchTeams(s,r).filter(i=>i!==team).flatMap(i=>r.lineups[i]||[]).filter(n=>s.controllers[n]!==true).length;
+ const reserve=pending.reduce((sum,i)=>sum+(minimumKeyboard(s,r,i)===1?1:0),0);
+ const keyboardCap=Math.max(0,Math.min(rule.maxKeyboardPerTeam,rule.maxKeyboard-otherKeys-reserve));
+ while(pool.length&&selected.length<r.size){const n=pool.splice(chooseIndex(randomIndex,pool.length),1)[0];if(s.controllers[n]!==true&&selected.filter(v=>s.controllers[v]!==true).length>=keyboardCap)continue;selected.push(n);}
+ if(selected.length){validLineup(s,r,team,selected);r.lineups[team]=selected;r.automaticLineups.push(team);}else r.lineupFailures.push(team);
+ }
+ r.lineupResolved=true;changed=true;
+ }if(changed)s.rev++;return changed;
+}
 function validLineup(s,r,team,names){
- if(!Array.isArray(names)||names.length!==r.size||new Set(names).size!==names.length)throw Error('Selecciona exactamente '+r.size+' jugadores diferentes.');
+ if(!Array.isArray(names)||names.length<1||names.length>r.size||new Set(names).size!==names.length)throw Error('Selecciona entre 1 y '+r.size+' jugadores diferentes.');
  if(!matchTeams(s,r).includes(team))throw Error('Este equipo no participa.');
  const members=teamMembers(s,team),rule=roundRules(s,r);
  const keyboards=names.filter(n=>s.controllers[n]!==true).length;if(rule.controllerOnly&&keyboards)throw Error('Este juego requiere mando.');if(keyboards>rule.maxKeyboardPerTeam)throw Error('Límite de teclado por equipo.');const others=matchTeams(s,r).filter(i=>i!==team).flatMap(i=>r.lineups[i]||[]).filter(n=>s.controllers[n]!==true).length;if(keyboards+others>rule.maxKeyboard)throw Error('Límite de teclado de la partida.');
@@ -111,10 +132,10 @@ function apply(s,a,role,now=Date.now(),randomIndex){
   commitPick(s,a.name,t,now);
  }else if(a.type==='groupLineup'){
   const r=managedRound(s,a.id);
-  if(r.locked||r.winner!=='pending')throw Error('La alineación de esta ronda está cerrada.');
+  if(!lineupOpen(r,now))throw Error('La selección de alineaciones no está abierta.');
   if(!teamIndices(s).includes(a.team)||(role!=='host'&&role!==String(a.team)))throw Error('Solo puedes elegir tu propio equipo.');
   if(a.rev!==s.rev)throw Error('La ronda cambió. Revisa la selección e inténtalo de nuevo.');
-  validLineup(s,r,a.team,a.names);r.lineups[a.team]=a.names.slice();
+  validLineup(s,r,a.team,a.names);preservePending(s,r,a.team,a.names);r.lineups[a.team]=a.names.slice();
  }else{
   if(role!=='host')throw Error('Solo el organizador puede hacer esto.');
   switch(a.type){
@@ -172,13 +193,13 @@ function apply(s,a,role,now=Date.now(),randomIndex){
    }
    case 'groupRoulette': {
     requireGroups(s);if(a.rev!==s.rev)throw Error('El estado cambió; vuelve a intentar.');
-    if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');
+    if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(lineupBusy(s))throw Error('Espera las alineaciones del reto anterior.');
     if(s.groups.rounds.length>=100||(!s.groups.firstPhaseClosed&&phaseFull(s)))throw Error('Límite de partidas alcanzado.');
     const teams=selectedTeams(s,a),pool=roulettePool(s).filter(g=>maxGameSize(s,teams,gameRule(s,g.id))>0),candidates=[];
     if(!pool.length)throw Error('No hay juegos disponibles para el sorteo.');
     while(pool.length&&candidates.length<4)candidates.push(pool.splice(chooseIndex(randomIndex,pool.length),1)[0]);
     const game=candidates[chooseIndex(randomIndex,candidates.length)],requirements=gameRule(s,game.id),size=Math.min(maxGameSize(s,teams,requirements),game.size,Math.floor(8/teams.length));if(size<1)throw Error('No hay jugadores disponibles.');
-    s.groups.rounds.push({id:s.groups.nextRoundId++,gameId:game.id,title:game.name,winner:'pending',size,teams,requirements,lineups:teamIndices(s).map(()=>[]),locked:false,roulette:{candidates:candidates.map(g=>g.id),selectedAt:now,revealAt:now+ROULETTE_MS}});
+    s.groups.rounds.push({id:s.groups.nextRoundId++,gameId:game.id,title:game.name,winner:'pending',size,teams,requirements,lineups:teamIndices(s).map(()=>[]),locked:false,lineupDeadline:now+ROULETTE_MS+LINEUP_MS,roulette:{candidates:candidates.map(g=>g.id),selectedAt:now,revealAt:now+ROULETTE_MS}});
     break;
    }
    case 'groupRound': {
@@ -186,13 +207,13 @@ function apply(s,a,role,now=Date.now(),randomIndex){
     const game=a.index===undefined?gameById(a.gameId):null;
     const title=String(a.title||game?.name||'').trim();if(!title||title.length>80||![...teamIndices(s).map(teamId),'draw','pending'].includes(a.winner))throw Error('Nombre de ronda o resultado inválido.');
     if(a.index===undefined){
-     if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');
+     if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(lineupBusy(s))throw Error('Espera las alineaciones del reto anterior.');
      if(s.groups.rounds.length>=100||(!s.groups.firstPhaseClosed&&phaseFull(s)))throw Error('Límite de partidas alcanzado.');
      if(!game)throw Error('Selecciona un juego del catálogo.');
      if(!gameAvailable(s,game.id))throw Error('Este juego solo puede aparecer una vez.');
      const teams=selectedTeams(s,a),requirements=gameRule(s,game.id),capacity=maxGameSize(s,teams,requirements),size=a.size===undefined?Math.min(game.size,capacity):a.size;
      if(!Number.isInteger(size)||size<1||size>capacity||a.winner!=='pending')throw Error('Formato fuera del cupo de los equipos.');
-     s.groups.rounds.push({id:s.groups.nextRoundId++,gameId:game.id,title,winner:'pending',size,teams,requirements,lineups:teamIndices(s).map(()=>[]),locked:false});
+     s.groups.rounds.push({id:s.groups.nextRoundId++,gameId:game.id,title,winner:'pending',size,teams,requirements,lineups:teamIndices(s).map(()=>[]),locked:false,lineupDeadline:now+LINEUP_MS});
     }else{
      if(!Number.isInteger(a.index)||a.index<0||a.index>=s.groups.rounds.length)throw Error('Ronda inválida.');
      const r=s.groups.rounds[a.index];if(r.id!==a.id||r.cancelled)throw Error('La ronda cambió o fue cancelada.');if(s.groups.firstPhaseClosed&&(s.groups.closedRoundIds||[]).includes(r.id))throw Error('Resultado de fase cerrada.');if(!['pending','draw',...matchTeams(s,r).map(teamId)].includes(a.winner))throw Error('El ganador debe participar.');
@@ -200,17 +221,18 @@ function apply(s,a,role,now=Date.now(),randomIndex){
      if(a.size!==undefined&&a.size!==r.size){
       if(r.legacy||r.locked||r.lineups.some(l=>l.length))throw Error('Libera todas las alineaciones antes de cambiar el formato de una ronda abierta.');
       if(!Number.isInteger(a.size)||a.size<1||a.size>maxGameSize(s,matchTeams(s,r),roundRules(s,r),r.id))throw Error('Formato inválido.');
-      r.size=a.size;
+      r.size=a.size;if(Number.isFinite(r.lineupDeadline)){r.lineupDeadline=now+LINEUP_MS;r.lineupResolved=false;r.automaticLineups=[];r.lineupFailures=[];}
      }
      r.title=title;r.winner=a.winner;
     }break;
    }
    case 'groupLock': {
     const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending')throw Error('La ronda cambió o ya está bloqueada.');
-    for(const i of matchTeams(s,r))validLineup(s,r,i,r.lineups[i]);r.locked=true;break;
+    if(r.roulette?.revealAt>now)throw Error('Espera la revelación del juego.');for(const i of matchTeams(s,r))validLineup(s,r,i,r.lineups[i]);r.locked=true;break;
    }
+   case 'groupReopenLineup': {const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending'||r.roulette?.revealAt>now)throw Error('No se puede reabrir la selección.');r.lineupDeadline=now+LINEUP_MS;r.lineupResolved=false;r.lineupFailures=[];break;}
    case 'groupClearLineup': {
-    const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending'||!matchTeams(s,r).includes(a.team))throw Error('No se puede liberar esta alineación.');r.lineups[a.team]=[];break;
+    const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending'||!matchTeams(s,r).includes(a.team))throw Error('No se puede liberar esta alineación.');r.lineups[a.team]=[];if(Number.isFinite(r.lineupDeadline)){r.lineupDeadline=now+LINEUP_MS;r.lineupResolved=false;r.automaticLineups=(r.automaticLineups||[]).filter(i=>i!==a.team);r.lineupFailures=[];}break;
    }
    case 'removeRound': {requireGroups(s);if(a.rev!==s.rev||!Number.isInteger(a.index)||a.index<0||a.index>=s.groups.rounds.length||s.groups.rounds[a.index].id!==a.id)throw Error('Ronda inválida o modificada.');if(s.groups.rounds[a.index].roulette?.revealAt>now)throw Error('Espera a que termine la ruleta.');if(s.groups.rounds[a.index].locked)throw Error('No se puede borrar una ronda con participaciones bloqueadas.');s.groups.rounds.splice(a.index,1);break;}
    case 'reset': s.started=false;s.picks=[];s.captains=teamIndices(s).map(()=> '');s.clock=null;s.groups=null;break;
@@ -219,4 +241,4 @@ function apply(s,a,role,now=Date.now(),randomIndex){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={LINEUP_MS,lineupOpen,lineupPending,lineupBusy,expireLineups,activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
