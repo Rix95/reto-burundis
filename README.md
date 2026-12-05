@@ -86,3 +86,7 @@ Las ilustraciones usan un recorte por equipo del atlas existente, ocultando la p
 
 ## V9.13 — Recuperación de conexión
 El cliente verifica Content-Type, código HTTP y estructura JSON de /api/draft antes de aplicar el estado. Las páginas HTML de error de proxies, JSON inválido y tiempos de espera muestran un mensaje legible. Los GET fallidos se reintentan con espera creciente hasta 15 segundos, sin borrar la última vista; el aviso de conexión desaparece al recuperar el estado. No se reintentan automáticamente POST, ya que una operación podría haberse guardado aunque se pierda su respuesta. Los avisos de validación y permisos se mantienen separados. No cambia el servidor ni los datos persistidos. Si Render devuelve HTML de forma persistente, revisar estado del servicio y logs: este cambio no corrige por sí solo una caída de infraestructura.
+
+
+## V10 — 2–4 equipos
+Cuatro equipos por defecto (16 participantes, cuatro capitanes y tres picks por equipo). El administrador puede elegir 2, 3 o 4 equipos antes del draft. Rotación circular y reservas independientes. Los drafts iniciados conservan su formato de dos equipos durante la migración. Se mantiene draft.json, las variables Discord y los datos existentes. Las rondas admiten todos los equipos con un ganador o empate; comprobar compatibilidad de cada juego.

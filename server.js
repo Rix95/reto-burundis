@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel,TEAM_IDENTITIES}=require('./model');
+const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const teamLogoFiles=new Set([...Object.values(TEAM_IDENTITIES).map(i=>i.emblem+'.svg'),'shield-blue.svg','shield-red.svg']);
@@ -21,8 +21,8 @@ else if(!fs.existsSync(db))persist(record);
 if(upgradeState(record.state)){record.state.rev++;persist(record);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});res.end(JSON.stringify(data));}
 function equal(a,b){if(!a||!b)return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y);}
-function keys(){return {blue:crypto.createHmac('sha256',admin).update(record.epoch+':blue').digest('hex'),red:crypto.createHmac('sha256',admin).update(record.epoch+':red').digest('hex')};}
-function role(t){if(!configured)return 'viewer';if(equal(t,admin))return 'host';const k=keys();return equal(t,k.blue)?'0':equal(t,k.red)?'1':'viewer';}
+function keys(){return Object.fromEntries(teamIndices(record.state).map(i=>[teamId(i),crypto.createHmac('sha256',admin).update(record.epoch+':'+teamId(i)).digest('hex')]));}
+function role(t){if(!configured)return 'viewer';if(equal(t,admin))return 'host';const k=keys();const i=teamIndices(record.state).find(i=>equal(t,k[teamId(i)]));return i===undefined?'viewer':String(i);}
 // Discord identity is verified server-side. No Discord tokens are stored.
 const discordClient=process.env.DISCORD_CLIENT_ID||'',discordSecret=process.env.DISCORD_CLIENT_SECRET||'';
 const discordRedirect=process.env.DISCORD_REDIRECT_URI||'';
@@ -77,13 +77,13 @@ let webhookURL=null;try{const u=new URL(process.env.DISCORD_WEBHOOK_URL||'');if(
 let announcementQueue=Promise.resolve(),queued=0;
 function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;announcementQueue=announcementQueue.then(async()=>{try{const payload={username:'Burundis Bot',content:text,allowed_mentions:{parse:[]}};const response=await fetch(webhookURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});if(!response.ok)console.warn('Discord announcement failed:',response.status);}catch{console.warn('Discord announcement unavailable');}finally{queued--;}});}
 function announceAction(before,after,a){
- const team=i=>teamLabel(after,i),winner={blue:team(0),red:team(1),draw:'Empate',pending:'Pendiente'};
- if(a.type==='start')announcement('👑 **DRAFT INICIADO** — '+team(0)+' vs. '+team(1));
- if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/14** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
+ const team=i=>teamLabel(after,i),winner={...Object.fromEntries(teamIndices(after).map(i=>[teamId(i),team(i)])),draw:'Empate',pending:'Pendiente'};
+ if(a.type==='start')announcement('👑 **DRAFT INICIADO** — '+teamIndices(after).map(team).join(' vs. '));
+ if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/'+(after.players.length-teamIndices(after).length)+'** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
- if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+r.size+' vs '+r.size);}
+ if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+roundFormat(after,r.size));}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index];if(r.winner!=='pending'&&(!old||old.winner!==r.winner||old.title!==r.title))announcement('🏆 **'+(old?'RESULTADO ACTUALIZADO':'RESULTADO')+'** — '+r.title+' · '+winner[r.winner]);else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
 }
