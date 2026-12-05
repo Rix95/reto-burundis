@@ -59,7 +59,7 @@ function teamLabel(s,i){return teamIdentity(s,i).name;}
 function teamMembers(s,i){return [s.captains[i],...s.picks.filter(p=>p.team===i).map(p=>p.name)].filter(Boolean);}
 function controllerStats(s,members){const yes=members.filter(n=>s.controllers?.[n]===true).length;return {yes,no:members.length-yes};}
 function teamStats(s,i){const members=teamMembers(s,i),rated=members.filter(n=>Array.isArray(s.ratings[n])&&s.ratings[n].length===5&&s.ratings[n].every(v=>Number.isFinite(v)&&v>=0&&v<=5)),totals=Array.from({length:5},(_,j)=>rated.reduce((sum,n)=>sum+s.ratings[n][j],0));return {count:members.length,rated:rated.length,controllers:controllerStats(s,members),totals,average:rated.length?totals.map(x=>x/rated.length):null};}
-const PICK_MS=30000, RESERVE_MS=30000;
+const PICK_MS=60000, RESERVE_MS=90000;
 function draftComplete(s){return s.started&&available(s).length===0;}
 function newClock(now,bank=[RESERVE_MS,RESERVE_MS],paused=false){return {bank:bank.slice(),startedAt:paused?null:now,elapsed:0};}
 function clockInfo(s,now=Date.now()){
