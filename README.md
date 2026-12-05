@@ -102,3 +102,7 @@ Ceremonia con volumen inicial 20%, silencio persistente por navegador, botón de
 
 ## V10.3 — Temporizador
 60 segundos por pick y 90 segundos de reserva acumulada por equipo. Los drafts nuevos reciben la reserva completa; no se reinicia la reserva durante un draft activo. La barra de tiempo utiliza el máximo correspondiente a cada fase.
+
+
+## V10.4 — Burundis Nostalgia Edition
+Se incorporan las cinco imágenes JPG originales de la raíz del repositorio, con rutas públicas fijas `/assets/burundis/9.jpg` a `/assets/burundis/13.jpg`, sin cambiar sus nombres. Docker copia las imágenes al contenedor. Bienvenida ilustrada, banner retro, encabezado de grupos y galería plegable. No modifica reglas, datos, Discord ni música. Las imágenes son un homenaje al programa original; revisar permisos de uso antes de difusión pública.

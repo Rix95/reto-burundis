@@ -104,6 +104,12 @@ http.createServer(async(req,res)=>{try{
  if(u.pathname.startsWith('/auth/discord'))return await discordAuth(req,res,u);
  if(req.method==='GET'&&u.pathname==='/health')return send(res,200,{ok:true});
  if(req.method==='GET'&&(u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/groups')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});return res.end(html);}
+ if((req.method==='GET'||req.method==='HEAD')&&/^\/assets\/burundis\/(9|10|11|12|13)\.jpg$/.test(u.pathname)){
+  const number=u.pathname.match(/(9|10|11|12|13)\.jpg$/)[1];
+  let data;try{data=fs.readFileSync(path.join(__dirname,'images ('+number+').jpg'));}catch{return send(res,404,{error:'Imagen no disponible.'});}
+  res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':data.length,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
+  return res.end(req.method==='HEAD'?undefined:data);
+ }
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/teams/team-artwork.webp'){
   if(!teamArtwork)return send(res,404,{error:'Ilustraciones de equipos pendientes.'});
   res.writeHead(200,{'Content-Type':'image/webp','Content-Length':teamArtwork.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});
