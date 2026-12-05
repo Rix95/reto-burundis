@@ -83,6 +83,7 @@ function lineupPending(s,r){return matchTeams(s,r).filter(i=>!r.lineups[i]?.leng
 function lineupBusy(s){return (s.groups?.rounds||[]).some(r=>r.winner==='pending'&&!r.locked&&Number.isFinite(r.lineupDeadline)&&!r.lineupResolved&&lineupPending(s,r).length);}
 function minimumKeyboard(s,r,team){const rule=roundRules(s,r),pool=eligiblePlayers(s,team,rule,r.id);return pool.some(n=>s.controllers[n]===true)?0:pool.length&&rule.maxKeyboardPerTeam>0?1:Infinity;}
 function preservePending(s,r,team,names){if(!Number.isFinite(r.lineupDeadline))return;const rule=roundRules(s,r);const used=matchTeams(s,r).filter(i=>i!==team).flatMap(i=>r.lineups[i]||[]).concat(names).filter(n=>s.controllers[n]!==true).length;const need=lineupPending(s,r).filter(i=>i!==team).reduce((sum,i)=>sum+minimumKeyboard(s,r,i),0);if(used+need>rule.maxKeyboard)throw Error('Reserva cupo de teclado para los equipos pendientes.');}
+function startRoundIfReady(s,r,now){if(r.locked||r.winner!=='pending'||lineupPending(s,r).length)return false;for(const i of matchTeams(s,r))validLineup(s,r,i,r.lineups[i]);r.locked=true;r.lineupResolved=true;r.startedAt=now;r.presentationUntil=now+9000;r.rosterSnapshot=matchTeams(s,r).map(i=>({team:i,name:teamLabel(s,i),color:teamIdentity(s,i).color,players:r.lineups[i].slice()}));return true;}
 function expireLineups(s,now,randomIndex){
  let changed=false;for(const r of s.groups?.rounds||[]){
  if(r.locked||r.winner!=='pending'||r.lineupResolved||!Number.isFinite(r.lineupDeadline)||now<r.lineupDeadline)continue;
@@ -95,7 +96,7 @@ function expireLineups(s,now,randomIndex){
  while(pool.length&&selected.length<r.size){const n=pool.splice(chooseIndex(randomIndex,pool.length),1)[0];if(s.controllers[n]!==true&&selected.filter(v=>s.controllers[v]!==true).length>=keyboardCap)continue;selected.push(n);}
  if(selected.length){validLineup(s,r,team,selected);r.lineups[team]=selected;r.automaticLineups.push(team);}else r.lineupFailures.push(team);
  }
- r.lineupResolved=true;changed=true;
+ r.lineupResolved=true;startRoundIfReady(s,r,now);changed=true;
  }if(changed)s.rev++;return changed;
 }
 function validLineup(s,r,team,names){
@@ -136,7 +137,7 @@ function apply(s,a,role,now=Date.now(),randomIndex){
   if(!lineupOpen(r,now))throw Error('La selección de alineaciones no está abierta.');
   if(!teamIndices(s).includes(a.team)||(role!=='host'&&role!==String(a.team)))throw Error('Solo puedes elegir tu propio equipo.');
   if(a.rev!==s.rev)throw Error('La ronda cambió. Revisa la selección e inténtalo de nuevo.');
-  validLineup(s,r,a.team,a.names);preservePending(s,r,a.team,a.names);r.lineups[a.team]=a.names.slice();
+  validLineup(s,r,a.team,a.names);preservePending(s,r,a.team,a.names);r.lineups[a.team]=a.names.slice();if(Number.isFinite(r.lineupDeadline))startRoundIfReady(s,r,now);
  }else{
   if(role!=='host')throw Error('Solo el organizador puede hacer esto.');
   switch(a.type){
@@ -194,7 +195,7 @@ function apply(s,a,role,now=Date.now(),randomIndex){
    }
    case 'groupRoulette': {
     requireGroups(s);if(a.rev!==s.rev)throw Error('El estado cambió; vuelve a intentar.');
-    if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(lineupBusy(s))throw Error('Espera las alineaciones del reto anterior.');
+    if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(s.groups.rounds.some(r=>r.winner==='pending'))throw Error('Concluye la ronda actual primero.');
     if(s.groups.rounds.length>=100||(!s.groups.firstPhaseClosed&&phaseFull(s)))throw Error('Límite de partidas alcanzado.');
     const teams=selectedTeams(s,a),pool=roulettePool(s).filter(g=>maxGameSize(s,teams,gameRule(s,g.id))>0),candidates=[];
     if(!pool.length)throw Error('No hay juegos disponibles para el sorteo.');
@@ -208,7 +209,7 @@ function apply(s,a,role,now=Date.now(),randomIndex){
     const game=a.index===undefined?gameById(a.gameId):null;
     const title=String(a.title||game?.name||'').trim();if(!title||title.length>80||![...teamIndices(s).map(teamId),'draw','pending'].includes(a.winner))throw Error('Nombre de ronda o resultado inválido.');
     if(a.index===undefined){
-     if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(lineupBusy(s))throw Error('Espera las alineaciones del reto anterior.');
+     if(rouletteActive(s,now))throw Error('Espera a que termine la ruleta.');if(s.groups.rounds.some(r=>r.winner==='pending'))throw Error('Concluye la ronda actual primero.');
      if(s.groups.rounds.length>=100||(!s.groups.firstPhaseClosed&&phaseFull(s)))throw Error('Límite de partidas alcanzado.');
      if(!game)throw Error('Selecciona un juego del catálogo.');
      if(!gameAvailable(s,game.id))throw Error('Este juego solo puede aparecer una vez.');
@@ -224,12 +225,12 @@ function apply(s,a,role,now=Date.now(),randomIndex){
       if(!Number.isInteger(a.size)||a.size<1||a.size>maxGameSize(s,matchTeams(s,r),roundRules(s,r),r.id))throw Error('Formato inválido.');
       r.size=a.size;if(Number.isFinite(r.lineupDeadline)){r.lineupDeadline=now+LINEUP_MS;r.lineupResolved=false;r.automaticLineups=[];r.lineupFailures=[];}
      }
-     r.title=title;r.winner=a.winner;
+     if(r.winner!==a.winner){r.finishedAt=a.winner==='pending'?null:now;r.winningPlayers=matchTeams(s,r).filter(i=>teamId(i)===a.winner).flatMap(i=>r.lineups?.[i]||[]);r.winnerTeamName=matchTeams(s,r).map(i=>({i,name:teamLabel(s,i)})).find(t=>teamId(t.i)===a.winner)?.name||null;}r.title=title;r.winner=a.winner;
     }break;
    }
    case 'groupLock': {
     const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending')throw Error('La ronda cambió o ya está bloqueada.');
-    if(r.roulette?.revealAt>now)throw Error('Espera la revelación del juego.');for(const i of matchTeams(s,r))validLineup(s,r,i,r.lineups[i]);r.locked=true;break;
+    if(r.roulette?.revealAt>now)throw Error('Espera la revelación del juego.');startRoundIfReady(s,r,now);if(!r.locked)throw Error('Faltan alineaciones.');break;
    }
    case 'groupReopenLineup': {const r=managedRound(s,a.id);if(a.rev!==s.rev||r.locked||r.winner!=='pending'||r.roulette?.revealAt>now)throw Error('No se puede reabrir la selección.');r.lineupDeadline=now+LINEUP_MS;r.lineupResolved=false;r.lineupFailures=[];break;}
    case 'groupClearLineup': {
