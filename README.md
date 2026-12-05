@@ -90,3 +90,7 @@ El cliente verifica Content-Type, código HTTP y estructura JSON de /api/draft a
 
 ## V10 — 2–4 equipos
 Cuatro equipos por defecto (16 participantes, cuatro capitanes y tres picks por equipo). El administrador puede elegir 2, 3 o 4 equipos antes del draft. Rotación circular y reservas independientes. Los drafts iniciados conservan su formato de dos equipos durante la migración. Se mantiene draft.json, las variables Discord y los datos existentes. Las rondas admiten todos los equipos con un ganador o empate; comprobar compatibilidad de cada juego.
+
+
+## V10.1 — Championship
+Clasificación por victorias (1 punto), pestañas Partidas/Resultados/Equipos, 5 participaciones por jugador, enfrentamientos de 2–4 equipos, límite de partidas configurable y eliminación del último tras completar la fase. Empates requieren desempate. Ceremonia de retratos monocromáticos, audio opcional en assets/elimination-soundtrack.mp3 (añadir archivo autorizado manualmente). No se incluye música de terceros. Los resultados previos se conservan; la clasificación usa victorias existentes.
