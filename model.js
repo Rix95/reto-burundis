@@ -77,7 +77,7 @@ function planTournament(source,opts={}){
  let best=null;for(let seed=0;seed<8;seed++){const r=simulate(seed);if(!best||r.score<best.score)best=r;}
  const after=future(best.rounds.map(r=>r.id)),reserves=catalogAllocation(after),remainingGames=catalogGames(after).filter(g=>!catalogUsed(after,g)),pairGames=remainingGames.filter(g=>reserveFits(after,g,{phase:'alliances',mode:'duel',teams:2,size:2})).map(g=>g.name);
  const matrix=[];for(const phase of ['groups','survival','alliances'])for(const [mode,teams,size] of [['ffa',4,1],['ffa',4,2],['multi',4,2],['ffa',3,2],['multi',3,2],['duel',2,2],['duel',2,3],['duel',2,4]]){if(phase==='alliances'&&(mode!=='duel'||size!==2)||phase==='survival'&&teams===4)continue;matrix.push({phase,mode,teams,size,games:(phase==='groups'?available:remainingGames).filter(g=>reserveFits(after,g,{phase,mode,teams,size})).map(g=>g.name)});}
- const warnings=[];if(!live)warnings.push('Roster de ejemplo; el draft real puede cambiar la compatibilidad.');if(best.remaining)warnings.push('La búsqueda no agotó todas las participaciones; no demuestra que sea imposible.');if(reserves.covered<reserves.needed)warnings.push('Déficit de '+(reserves.needed-reserves.covered)+' juegos distintos en reservas.');if(pairGames.length<5)warnings.push('Cuatro parejas necesitan cinco juegos 2v2 distintos.');if((s.catalogReserve?.survival??5)<14)warnings.push('Supervivencia puede necesitar hasta 14 partidas incluyendo desempate.');warnings.push('Los triples empates de tres parejas pueden repetir ciclos indefinidamente.');
+ const warnings=[];if(!live)warnings.push('Roster de ejemplo; el draft real puede cambiar la compatibilidad.');if(best.remaining)warnings.push('La búsqueda no agotó todas las participaciones; no demuestra que sea imposible.');if(reserves.covered<reserves.needed)warnings.push('Déficit de '+(reserves.needed-reserves.covered)+' juegos distintos en reservas.');if(pairGames.length<5)warnings.push('Cuatro parejas necesitan cinco juegos 2v2 distintos.');if((s.catalogReserve?.survival??5)<(s.later?.phase==='survival'&&!s.later.startingLives?14:11))warnings.push('Supervivencia puede necesitar hasta '+(s.later?.phase==='survival'&&!s.later.startingLives?14:11)+' partidas incluyendo desempate.');warnings.push('Los triples empates de tres parejas pueden repetir ciclos indefinidamente.');
  return {...best,n,limit,live:!!live,members,total,reserves,pairGames,matrix,warnings,review:catalogGames(s).filter(g=>g.review).map(g=>g.name)};
 }
 
@@ -220,7 +220,7 @@ const BETA_PHASES={privilege:'El Privilegio del Vencedor',assembly:'Asamblea Bur
 function betaShuffle(list,rng){let a=list.slice();for(let i=a.length-1;i>0;i--){let j=chooseIndex(rng,i+1);[a[i],a[j]]=[a[j],a[i]];}return a;}
 function betaCanStart(s){return !s.later&&draftComplete(s)&&teamCount(s)===4&&activeTeams(s).length===3&&!s.groups.rounds.some(r=>r.winner==='pending');}
 function betaTurn(t){return t.order[t.cursor];}
-function betaSurvival(t){t.phase='survival';t.teams.forEach(x=>{x.lives=5;x.eliminated=false;});t.tie=[];}
+function betaSurvival(t){t.phase='survival';t.startingLives=4;t.teams.forEach(x=>{x.lives=t.startingLives;x.eliminated=false;});t.tie=[];}
 function betaPairPhase(t){t.remaining=t.teams.filter(x=>!x.eliminated).flatMap(x=>x.members);if(t.remaining.length<6||t.remaining.length>8)throw Error('Se requieren 6–8 supervivientes.');t.phase=t.remaining.length%2?'odd':'pairs';}
 function betaMatch(t){const r=t.bracket;if(!r||t.phase!=='alliances')return null;if(t.pairs.length===3)return r.direct!==null?{label:'Muerte súbita',teams:[0,1,2].filter(i=>i!==r.direct)}:{label:'Ciclo '+r.cycle+' · Partida '+(r.step+1),teams:r.schedule[r.step]};const w=r.results;return [{label:'Upper · Semifinal 1',teams:r.schedule[0]},{label:'Upper · Semifinal 2',teams:r.schedule[1]},{label:'Upper · Clasificación',teams:[w[0]?.winner,w[1]?.winner]},{label:'Lower · Eliminación',teams:[w[0]?.loser,w[1]?.loser]},{label:'Lower · Clasificación',teams:[w[2]?.loser,w[3]?.winner]}][w.length];}
 function betaKey(x){return String(x||'').trim().normalize('NFKC').toLowerCase().replace(/\s+/g,' ').replace(/[’‘]/g,"'");}
@@ -317,7 +317,7 @@ function betaPresentation(s,a,before,now){
     const out=t.teams.map((x,i)=>x.eliminated&&!before.eliminatedTeams.includes(i)?i:-1).filter(i=>i>=0);
     if(out.length)scene('out','Equipo eliminado','Fin de su participación',out.map(team),6500);
     else if(t.tie.length)scene('tie','Desempate de Supervivencia','Dos equipos sin vidas',t.tie.map(team),5000);
-    else scene('lives','Vidas restantes','Supervivencia Burundis',t.teams.map((x,i)=>({...team(i),detail:x.lives+'/5 vidas'})),3600);
+    else scene('lives','Vidas restantes','Supervivencia Burundis',t.teams.map((x,i)=>({...team(i),detail:x.lives+'/'+(t.startingLives??5)+' vidas'})),3600);
    }else{
     const out=t.bracket.eliminated.filter(i=>!before.eliminatedPairs.includes(i));
     if(out.length)scene('out','Pareja eliminada','Alianzas Burundis',out.map(pair),6000);
