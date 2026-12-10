@@ -141,16 +141,18 @@ http.createServer(async(req,res)=>{try{
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
   if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
-  if(who==='viewer')return send(res,403,{error:'Acceso de solo lectura.'});
   const a=await read(req); // Recheck credentials and deadline after awaiting the request body.
   const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
-  if(who!=='host'&&!['pick','groupLineup'].includes(a.type))return send(res,403,{error:'Solo el organizador puede hacer esto.'});
+  const user=identity(req),actor=user?record.state.players.find(n=>discordPlayers[n]===user.id)||null:null;
+  const participantAction=['betaVote','betaPrivilege','betaPick'].includes(a.type)&&!!actor;
+  if(who==='viewer'&&!participantAction)return send(res,403,{error:'Acceso de solo lectura.'});
+  if(who!=='host'&&!['pick','groupLineup'].includes(a.type)&&!participantAction)return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});
   const before=record.state,next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
-  else {apply(next.state,a,who,now,max=>crypto.randomInt(max));if(a.type==='reset')next.epoch=token();}
+  else {apply(next.state,a,who,now,max=>crypto.randomInt(max),actor);if(a.type==='reset')next.epoch=token();}
   persist(next);announceAction(before,record.state,a);return send(res,200,snapshot(req,requestRole(req)));
  }
  return send(res,405,{error:'Método inválido.'});
