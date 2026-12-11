@@ -5,6 +5,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'fall-guys',name:'Fall Guys',size:4,duel:[],ffa:16,phases:[],seed:true},
  {id:'duck-game',name:'Duck Game',size:4,duel:[2,3,4],ffa:8,phases:['groups','survival','alliances']},
  {id:'shellshock-live',name:'ShellShock Live',size:4,duel:[2,3,4],ffa:8,phases:['groups','survival','alliances']},
+ {id:'jackbox-spin-the-wheel',name:'Jackbox · The Wheel of Enormous Proportions',categories:['Trivia','Azar'],size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'trivia-murder-party-2',name:'Trivia Murder Party 2',size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'age-of-empires-ii',name:'Age of Empires II',size:4,duel:[1,2,3,4],ffa:0,phases:['groups','survival','alliances']},
  {id:'quixort',name:'Quixort',size:4,duel:[4],ffa:0,phases:['groups','survival']},
