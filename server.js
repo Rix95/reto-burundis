@@ -113,6 +113,12 @@ http.createServer(async(req,res)=>{try{
   res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':data.length,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
   return res.end(req.method==='HEAD'?undefined:data);
  }
+ if((req.method==='GET'||req.method==='HEAD')&&/^\/assets\/games\/[a-z0-9-]+\.webp$/.test(u.pathname)){
+  const file=path.join(__dirname,'assets','games',path.basename(u.pathname));
+  let data;try{data=fs.readFileSync(file);}catch{return send(res,404,{error:'Imagen no disponible.'});}
+  res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'public, max-age=86400'});
+  return res.end(req.method==='HEAD'?undefined:data);
+ }
  if((req.method==='GET'||req.method==='HEAD')&&u.pathname.startsWith('/assets/')&&individualTeamLogos.has(u.pathname.slice('/assets/'.length))){
   const name=u.pathname.slice('/assets/'.length);let data;try{data=fs.readFileSync(path.join(__dirname,'assets',name));}catch{return send(res,404,{error:'Logo no disponible.'});}
   res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});
