@@ -278,6 +278,7 @@ function betaGame(s,t,a,stage,teams,winner,now,extra={}){
 }
 function betaFinish(t,ids){t.qualified=ids;t.finalists=ids.flatMap(i=>t.pairs[i]);t.finalFormat={bestOf:5,winsToAdvance:3,mode:'duel',size:1};t.phase='final';}
 
+const TOP_FOUR_ROUNDS=3;
 function finalState(t){
  return t.finale||{rounds:[],ties:[],picks:[],ballots:[],wins:[],started:false};
 }
@@ -287,7 +288,7 @@ function finalTable(t,f){
  const table=t.finalists.slice().sort((a,b)=>scores.get(b)-scores.get(a));
  for(const tie of f.ties)table.splice(table.indexOf(table.find(n=>tie.order.includes(n))),tie.order.length,...tie.order);
  const tied=table.slice(0,2).map(n=>table.filter(x=>scores.get(x)===scores.get(n))).find(group=>group.length>1&&!f.ties.some(tie=>tie.order.includes(group[0])));
- return {table,scores,tied:f.rounds.length===4?tied:null};
+ return {table,scores,tied:f.rounds.length>=TOP_FOUR_ROUNDS?tied:null};
 }
 function finalGames(s,f,duel,size=4){
  return catalogGames(s).filter(g=>!g.seed&&!g.review&&!catalogUsed(s,g)&&
@@ -297,7 +298,7 @@ function finalGames(s,f,duel,size=4){
 function applyFinal(s,a,host,actor,rng){
  const t=s.later,f=finalState(t),{table,tied}=finalTable(t,f);
  const requireRule=(ok,msg)=>{if(!ok)throw Error(msg);};
- if(f.rounds.length<4||tied){
+ if(f.rounds.length<TOP_FOUR_ROUNDS||tied){
   const players=tied||t.finalists;
   requireRule(host&&a.type==='betaFinalRank','El organizador registra las posiciones.');
   const game=finalGames(s,f,false,players.length).find(g=>g.id===a.id);
@@ -393,7 +394,7 @@ function betaPresentation(s,a,before,now){
     if(Number.isInteger(direct)&&direct!==(t.pairs.length===3?before.direct:before.qualifiedUpper))scene('qualify','Primera pareja clasificada','Plaza en el Top 4',[pair(direct)],5500);
    }
   }
-  if(t.phase==='final')scene('final','Top 4 individual','Cuatro juegos por dos plazas',t.finalists.map(player),6500);
+  if(t.phase==='final')scene('final','Top 4 individual','Tres juegos por dos plazas',t.finalists.map(player),6500);
  }
  if(sides.length)t.presentation={id:s.rev+1,at,scenes:sides};
  else if(a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
