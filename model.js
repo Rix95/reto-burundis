@@ -160,7 +160,7 @@ function planTournament(source,opts={}){
   if(!choice){warnings.push(label+' · Falta un título compatible sin repetir.');continue;}
   const game=choice.game;
   if(!teams){
-   reserves.push({label,game:game.name,format:mode==='ffa'?'FFA de '+count:Array(count).fill(choice.sizes[0]).join('v')});
+   reserves.push({label,gameId:game.id,game:game.name,format:mode==='ffa'?'FFA de '+count:Array(count).fill(choice.sizes[0]).join('v')});
    continue;
   }
   let lines,size;
@@ -170,7 +170,7 @@ function planTournament(source,opts={}){
   }
   if(!lines){warnings.push(label+' · Faltan participaciones o controles para esta alineación.');continue;}
   for(const row of lines)for(const name of row.names)left[name]--;
-  rounds.push({label,game:game.name,teams,mode,size,lineups:lines});
+  rounds.push({label,gameId:game.id,game:game.name,teams,mode,size,lineups:lines});
  }
  const remaining=Object.values(left).reduce((a,b)=>a+b,0);
  const finalPool=catalogGames(s).filter(g=>catalogPhase(g,'final')&&g.duel.includes(1)).length;
