@@ -35,12 +35,33 @@ try{const mapping=JSON.parse(process.env.DISCORD_PLAYER_IDS||'{}');for(const [na
 let redirectURL=null;try{const u=new URL(discordRedirect);if((u.protocol==='https:'||(u.protocol==='http:'&&u.hostname==='localhost'))&&u.pathname==='/auth/discord/callback'&&!u.search&&!u.hash&&!u.username&&!u.password)redirectURL=u;}catch{}
 const discordEnabled=!!(snowflake(discordClient)&&discordSecret&&redirectURL);
 const secureCookie=redirectURL?.protocol==='https:';
-const pending=new Map(),sessions=new Map(),SESSION_MS=12*60*60*1000;
+const pending=new Map();
+const SESSION_MS=30*24*60*60*1000;
+const sessionFile=path.join(dir,'discord-sessions.json');
+const sessionKey=sid=>crypto.createHash('sha256').update(discordClient+':'+sid).digest('hex');
+let sessions=new Map();
+if(discordEnabled&&fs.existsSync(sessionFile)){
+ const entries=JSON.parse(fs.readFileSync(sessionFile,'utf8'));
+ sessions=new Map(entries.filter(([key,user])=>/^[a-f0-9]{64}$/.test(key)&&snowflake(user?.id)&&typeof user.username==='string'&&user.expires>Date.now()));
+}
+function saveSession(req,sid,user){
+ const next=new Map(sessions);
+ prune(next);
+ next.delete(sessionKey(cookie(req,'burundis_session')));
+ if(sid){
+  if(next.size>=2000)throw Error('capacity');
+  next.set(sessionKey(sid),{id:user.id,username:user.username,expires:Date.now()+SESSION_MS});
+ }
+ const temp=sessionFile+'.tmp';
+ fs.writeFileSync(temp,JSON.stringify([...next]),{mode:0o600});
+ fs.renameSync(temp,sessionFile);
+ sessions=next;
+}
 function prune(map){const now=Date.now();for(const [key,value] of map)if(value.expires<=now)map.delete(key);}
 function cookie(req,name){return (req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1)||'';}
 function setCookie(name,value,age){return name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(secureCookie?'; Secure':'');}
 function redirect(res,to,cookies=[]){res.writeHead(303,{'Location':to,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();}
-function identity(req){const id=cookie(req,'burundis_session');const session=sessions.get(id);if(!session||session.expires<=Date.now()){sessions.delete(id);return null;}return session;}
+function identity(req){const id=sessionKey(cookie(req,'burundis_session'));const session=sessions.get(id);if(!session||session.expires<=Date.now()){sessions.delete(id);return null;}return session;}
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
 function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
 function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
@@ -48,7 +69,7 @@ function snapshot(req,who){const user=identity(req);return {state:record.state,s
 async function discordAuth(req,res,u){
  if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
   if(req.headers['x-burundis-action']!=='logout'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin))return send(res,403,{error:'Solicitud inválida.'});
-  sessions.delete(cookie(req,'burundis_session'));res.setHeader('Set-Cookie',setCookie('burundis_session','',0));return send(res,200,{ok:true});
+  saveSession(req);res.setHeader('Set-Cookie',setCookie('burundis_session','',0));return send(res,200,{ok:true});
  }
  if(!discordEnabled)return send(res,503,{error:'Discord aún no está configurado.'});
  if(req.method!=='GET')return send(res,405,{error:'Método inválido.'});
@@ -68,7 +89,7 @@ async function discordAuth(req,res,u){
    if(!exchange.ok)throw Error('exchange');const credentials=await exchange.json();
    const response=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+credentials.access_token},signal:AbortSignal.timeout(10000)});
    if(!response.ok)throw Error('identity');const user=await response.json();if(!snowflake(user.id)||typeof user.username!=='string')throw Error('identity');
-   prune(sessions);if(sessions.size>=2000)throw Error('capacity');sessions.delete(cookie(req,'burundis_session'));const sid=token();sessions.set(sid,{id:user.id,username:user.username,expires:Date.now()+SESSION_MS});
+   const sid=token();saveSession(req,sid,user);
    return redirect(res,'/?discord=ok',[clear,setCookie('burundis_session',sid,SESSION_MS/1000)]);
   }catch{return redirect(res,'/?discord=error',[clear]);}
  }
