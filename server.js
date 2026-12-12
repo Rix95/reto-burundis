@@ -65,7 +65,38 @@ function identity(req){const id=sessionKey(cookie(req,'burundis_session'));const
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
 function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
 function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
-function snapshot(req,who){const user=identity(req);return {state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,teamArtworkAvailable:individualTeamLogosAvailable,...(who==='host'&&configured?{keys:keys()}:{})};}
+const musicKeys=new Set(["draft","groups","privilege","assembly","draft2","survival","odd","salvation","alliances","final","bo5","champion","out"]);
+const musicVersions={};
+const musicPath=id=>path.join(dir,'phase-'+id+'.mp3');
+for(const id of musicKeys)if(fs.existsSync(musicPath(id)))musicVersions[id]=fs.statSync(musicPath(id)).mtimeMs;
+async function updateMusic(req,res,id){
+ const host=()=>requestRole(req)==='host'&&(bearerToken(req)||(req.headers['x-burundis-action']==='draft'&&(!req.headers.origin||req.headers.origin===redirectURL?.origin)));
+ if(!host())return send(res,403,{error:'Solo el organizador puede cambiar música.'});
+ const file=musicPath(id);
+ if(req.method==='DELETE'){
+  fs.rmSync(file,{force:true});delete musicVersions[id];return send(res,200,{ok:true});
+ }
+ const size=Number(req.headers['content-length']);
+ if(req.headers['content-type']!=='audio/mpeg'||!Number.isInteger(size)||size<4||size>20*1024*1024)return send(res,400,{error:'Selecciona un MP3 de hasta 20 MB.'});
+ const tmp=file+'.'+crypto.randomBytes(10).toString('hex');
+ try{
+  const handle=await fs.promises.open(tmp,'wx');
+  let count=0,header=Buffer.alloc(0);
+  try{
+   for await(const chunk of req){
+    count+=chunk.length;
+    if(count>size)throw Error('Tamaño inválido.');
+    if(header.length<4)header=Buffer.concat([header,chunk.subarray(0,4)]);
+    await handle.writeFile(chunk);
+   }
+  }finally{await handle.close();}
+  if(count!==size||!(header.toString('latin1',0,3)==='ID3'||(header[0]===255&&(header[1]&224)===224)))return send(res,400,{error:'Archivo MP3 inválido.'});
+  if(!host())return send(res,403,{error:'Sesión vencida.'});
+  fs.renameSync(tmp,file);musicVersions[id]=fs.statSync(file).mtimeMs;
+  return send(res,200,{ok:true});
+ }finally{fs.rmSync(tmp,{force:true});}
+}
+function snapshot(req,who){const user=identity(req);return {musicVersions,state:record.state,serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:record.state.players.find(n=>discordPlayers[n]===user.id)||null}:null,announcementsEnabled:!!webhookURL,teamArtworkAvailable:individualTeamLogosAvailable,...(who==='host'&&configured?{keys:keys()}:{})};}
 async function discordAuth(req,res,u){
  if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
   if(req.headers['x-burundis-action']!=='logout'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin))return send(res,403,{error:'Solicitud inválida.'});
@@ -156,8 +187,11 @@ http.createServer(async(req,res)=>{try{
   res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Content-Length':data.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'none'; sandbox"});
   return res.end(req.method==='HEAD'?undefined:data);
  }
- if((req.method==='GET'||req.method==='HEAD')&&['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3','/assets/elimination-soundtrack.mp3'].includes(u.pathname)){
-  const file=path.join(__dirname,'assets',path.basename(u.pathname));let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
+ const musicId=/^\/api\/music\/([a-z0-9]+)$/.exec(u.pathname)?.[1];
+ const customMusic=musicKeys.has(musicId);
+ if(customMusic&&['PUT','DELETE'].includes(req.method))return await updateMusic(req,res,musicId);
+ if((req.method==='GET'||req.method==='HEAD')&&(customMusic||['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3','/assets/elimination-soundtrack.mp3'].includes(u.pathname))){
+  const file=customMusic?musicPath(musicId):path.join(__dirname,'assets',path.basename(u.pathname));let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
   if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}if(m[1]){start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end);}else start=Math.max(0,size-Number(m[2]));if(start>=size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`;}
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);

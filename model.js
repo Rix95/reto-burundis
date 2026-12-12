@@ -478,7 +478,7 @@ function betaPresentation(s,a,before,now){
  if(a.type==='betaStart'){const x=t.survivors.find(x=>x.captain===t.leader),id=captainIdentity(x.captain,t.survivors.indexOf(x));scene('privilege','El Privilegio del Vencedor',id.name,[{name:id.name,captain:x.captain,color:id.color,members:x.members.slice()}]);}
  if(a.type==='betaPrivilege')scene('assembly','La Asamblea Burundis',t.protected?'Dos nuevos capitanes':'Tres nuevos capitanes',[],4200);
  if(a.type==='betaVote'&&t.phase==='draft2'){const n=t.protected?2:3;scene('captains','Nuevos capitanes','Resultados de la Asamblea',t.ranking.slice(0,n).map(x=>({...player(x.name),captain:x.name,detail:x.votes+' votos'})),6800);}
- if(a.type==='betaPick'&&t.phase==='survival')scene('teams','Supervivencia Burundis','Cinco vidas por equipo',t.teams.map((_,i)=>({...team(i),detail:'♥ ♥ ♥ ♥ ♥'})),6500);
+ if(a.type==='betaPick'&&t.phase==='survival')scene('teams','Supervivencia Burundis','Tres vidas por equipo',t.teams.map((_,i)=>({...team(i),detail:'♥ ♥ ♥'})),6500);
  if(a.type==='betaPairs')scene('pairs','Alianzas Burundis',t.pairs.length===4?'Doble eliminación':'Dos victorias · Muerte súbita',t.pairs.map((_,i)=>pair(i)),6500);
  if(a.type==='betaSelectGame'&&t.pendingRound){const p=t.pendingRound;at=p.candidates?.length?p.revealAt+4200:now;scene('match',p.game,p.format,p.teams.map(i=>typeof i==='string'?player(i):p.stage==='alliances'?pair(i):{...team(i),detail:p.size+' representantes · Plantilla'}),5000);}
  if(before&&t.history.length>before.history){
@@ -491,7 +491,7 @@ function betaPresentation(s,a,before,now){
     const out=t.teams.map((x,i)=>x.eliminated&&!before.eliminatedTeams.includes(i)?i:-1).filter(i=>i>=0);
     if(out.length)scene('out','Equipo eliminado','Fin de su participación',out.map(team),6500);
     else if(t.tie.length)scene('tie','Desempate de Supervivencia','Dos equipos sin vidas',t.tie.map(team),5000);
-    else scene('lives','Vidas restantes','Supervivencia Burundis',t.teams.map((x,i)=>({...team(i),detail:x.lives+'/'+(t.startingLives??5)+' vidas'})),3600);
+    else scene('lives','Vidas restantes','Supervivencia Burundis',t.teams.map((x,i)=>({...team(i),detail:x.lives+'/'+(t.startingLives??3)+' vidas'})),3600);
    }else{
     const out=t.bracket.eliminated.filter(i=>!before.eliminatedPairs.includes(i));
     if(out.length)scene('out','Pareja eliminada','Alianzas Burundis',out.map(pair),6000);
@@ -501,6 +501,19 @@ function betaPresentation(s,a,before,now){
    }
   }
   if(t.phase==='final')scene('final','Top 4 individual','Tres juegos por dos plazas',t.finalists.map(player),6500);
+ }
+ if(t.phase==='final'&&t.finale){
+  const f=t.finale,{table,tied,scores}=finalTable(t,f);
+  if(a.type==='betaFinalRank'&&f.rounds.length>=TOP_FOUR_ROUNDS&&!tied){
+   const shared=scores.get(table[2])===scores.get(table[3])&&!f.ties.some(r=>r.order.includes(table[2])&&r.order.includes(table[3]));
+   for(const i of [3,2])scene('out',table[i],shared?'Top 4 · Empate en puntos':(i+1)+'.º lugar · Top 4',[player(table[i])],5500);
+   scene('final','Gran Final','Al mejor de cinco',table.slice(0,2).map(player),5000);
+  }
+  if(a.type==='betaFinalWin'&&f.champion){
+   const second=table.slice(0,2).find(n=>n!==f.champion);
+   scene('out','Subcampeón',second+' · 2.º lugar',[player(second)],7000);
+   scene('champion','Campeón del Reto Burundis',f.champion+' · 3 a '+f.wins.filter(n=>n===second).length,[player(f.champion)],12000);
+  }
  }
  if(sides.length)t.presentation={id:s.rev+1,at,scenes:sides};
  else if(a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
