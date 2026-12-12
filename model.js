@@ -19,7 +19,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'pico-park',name:'PICO PARK',size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'serpientes-y-escaleras',name:'Serpientes y Escaleras',size:1,duel:[],ffa:4,phases:['groups','survival']},
  {id:'meccha-chameleon',name:'MECCHA CHAMELEON',size:2,duel:[],ffa:10,phases:['groups','survival']},
- {id:'overcooked',name:'Overcooked',size:2,duel:[2],ffa:0,phases:['alliances'],review:true},
+ {id:'overcooked',name:'Overcooked',size:2,duel:[2],ffa:0,phases:['groups']},
  {id:'tetris-online',name:'Tetris Online',size:1,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'liars-dice',name:"Liar's Dice",size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'overthrow',name:'Overthrow (Dota 2)',size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
@@ -135,7 +135,7 @@ function standings(s){return teamIndices(s).map(i=>{const matches=(s.groups?.rou
 function phaseFull(s){return !!s.groups?.matchTarget&&s.groups.rounds.filter(r=>!r.cancelled).length>=s.groups.matchTarget;}
 function recordElimination(s,names,now){s.groups.ceremony={id:s.rev+1,at:now,names:names.slice()};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {players:names.slice(),inactivePlayers:[],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:4,championshipVersion:2,gameRules:{}};}
+function initial(){return {players:names.slice(),inactivePlayers:[],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:4,championshipVersion:2,catalogVersion:1,gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -219,7 +219,14 @@ function validLineup(s,r,team,names){
  for(const n of names){if(!members.includes(n)||s.groups.players[n]?.eliminated)throw Error('Jugador fuera del equipo o eliminado: '+String(n));if(appearances(s,n,r.id)>=s.appearanceLimit)throw Error(n+' agotó sus participaciones.');}
 }
 function upgradeState(s,now=Date.now()){
- let changed=false;if(!Object.hasOwn(s,'seeding')){s.seeding={active:false,winners:[]};changed=true;}if(Array.isArray(s.rubrics)){const next=normalizeRubrics(s.rubrics);if(next.some((n,i)=>n!==s.rubrics[i])){s.rubrics=next;changed=true;}}if((s.championshipVersion||0)<2){
+ let changed=false;
+ if(!s.catalogVersion){
+  const rule=s.catalogRules?.overcooked;
+  if(rule?.review&&rule.phases?.includes('groups')&&rule.duel?.includes(2))rule.review=false;
+  s.catalogVersion=1;
+  changed=true;
+ }
+ if(!Object.hasOwn(s,'seeding')){s.seeding={active:false,winners:[]};changed=true;}if(Array.isArray(s.rubrics)){const next=normalizeRubrics(s.rubrics);if(next.some((n,i)=>n!==s.rubrics[i])){s.rubrics=next;changed=true;}}if((s.championshipVersion||0)<2){
   const previousDefault=s.appearanceLimit===5||(!s.championshipVersion&&s.appearanceLimit===3);
   if(previousDefault||!Number.isInteger(s.appearanceLimit))s.appearanceLimit=4;
   s.championshipVersion=2;changed=true;
