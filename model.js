@@ -77,29 +77,106 @@ function groupSizes(s,teams,g,exceptId=null){if(!g||teams.length<2)return [];con
 function groupMode(g,teams,size,requested){if(requested){if(!catalogMode(g,requested,teams.length,size))throw Error('Modalidad no compatible.');return requested;}return catalogMode(g,'duel',teams.length,size)?'duel':catalogMode(g,'multi',teams.length,size)?'multi':'ffa';}
 
 function planTournament(source,opts={}){
- const roster=activePlayers(source),n=Number(opts.players??roster.length),limit=source.appearanceLimit||4,s=JSON.parse(JSON.stringify(source));
- if(!Number.isInteger(n)||n<12||n>16||n>roster.length)throw Error('Selecciona 12–16 participantes activos.');
- const live=teamCount(s)===4&&draftComplete(s)&&s.groups&&!s.later&&n===roster.length&&activeTeams(s).length===4,names=roster.slice(0,n);
- s.teamCount=4;s.players=names;s.inactivePlayers=[];s.started=true;
- if(!live){s.captains=names.slice(0,4);s.picks=names.slice(4).map((name,i)=>({name,team:i%4}));s.groups={players:{},rounds:[],eliminatedTeams:[]};s.later=null;}
- const members=teamIndices(s).map(i=>teamMembers(s,i).filter(n=>!s.groups.players[n]?.eliminated)),budgets=Object.fromEntries(members.flat().map(n=>[n,Math.max(0,limit-appearances(s,n))])),total=Object.values(budgets).reduce((a,b)=>a+b,0),base=catalogAllocation(s),games=catalogGames(s).filter(g=>catalogPhase(g,'groups')&&!catalogUsed(s,g)),combos=[];
- for(let bit=1;bit<16;bit++){const ids=[0,1,2,3].filter(i=>bit&(1<<i));if(ids.length>=2&&ids.every(i=>members[i].length))combos.push(ids);}
- const max=Math.max(0,Math.min(games.length,opts.rounds??20,live&&s.groups.matchTarget?s.groups.matchTarget-s.groups.rounds.filter(r=>!r.cancelled).length:100)),memo=new Map();
- const future=ids=>({...s,groups:{...s.groups,rounds:[...s.groups.rounds,...ids.map(gameId=>({gameId,winner:'blue'}))]}});
- function safe(ids){const key=ids.slice().sort().join('|');if(memo.has(key))return memo.get(key);const a=catalogAllocation(future(ids)),ok=a.covered===base.covered&&base.rows.every(r=>(a.rows.find(x=>x.key===r.key)?.covered||0)>=r.covered);memo.set(key,ok);return ok;}
- const available=games.filter(g=>safe([g.id]));
- function lineup(g,ids,size,left,seed){const rule=gameRule(s,g.id);if(ids.length*size>rule.maxPlayers)return null;const rows=ids.map(i=>{const sort=(a,b)=>left[b]-left[a]||names.indexOf(a)-names.indexOf(b),pool=members[i].filter(n=>left[n]>0),pads=pool.filter(n=>s.controllers[n]===true).sort(sort),keys=rule.controllerOnly?[]:pool.filter(n=>s.controllers[n]!==true).sort(sort);return {i,pads,keys,min:Math.max(0,size-pads.length),max:Math.min(size,keys.length,rule.maxKeyboardPerTeam)};});if(rows.some(r=>r.min>r.max)||rows.reduce((a,r)=>a+r.min,0)>rule.maxKeyboard)return null;let spare=rule.maxKeyboard-rows.reduce((a,r)=>a+r.min,0);for(const r of rows){r.k=r.min;while(r.k<r.max&&spare>0){const key=r.keys[r.k],pad=r.pads[size-r.k-1];if(!key||!pad||left[key]<left[pad]||seed%3===0&&left[key]===left[pad])break;r.k++;spare--;}}return rows.map(r=>({team:r.i,names:r.pads.slice(0,size-r.k).concat(r.keys.slice(0,r.k))}));}
- function simulate(seed){const left={...budgets},used=[],rounds=[],opportunities=[0,0,0,0];let rng=seed+1;const rand=()=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng/4294967296;};
- for(let r=0;r<max;r++){let best=null;for(const g of available){if(used.includes(g.id)||!safe([...used,g.id]))continue;for(const ids of combos)for(let k=1;k<=Math.min(...ids.map(i=>members[i].length));k++){const mode=['duel','multi','ffa'].find(x=>catalogMode(g,x,ids.length,k));if(!mode)continue;const lines=lineup(g,ids,k,left,seed);if(!lines)continue;const score=ids.length*k*10+lines.flatMap(x=>x.names).reduce((a,n)=>a+left[n],0)*.25-ids.reduce((a,i)=>a+opportunities[i],0)*.3+rand()*(seed%4===0?1:6);if(!best||score>best.score)best={g,ids,k,mode,lines,score};}}if(!best)break;const {g,ids,k,mode,lines}=best;used.push(g.id);for(const l of lines){opportunities[l.team]++;for(const n of l.names)left[n]--;}rounds.push({id:g.id,game:g.name,teams:ids,size:k,mode,lineups:lines,total:ids.length*k});if(Object.values(left).every(n=>n===0))break;}
- const remaining=Object.values(left).reduce((a,b)=>a+b,0);return {rounds,left,opportunities,remaining,score:remaining*1000+(Math.max(...opportunities)-Math.min(...opportunities))*5+rounds.length};}
- let best=null;for(let seed=0;seed<8;seed++){const r=simulate(seed);if(!best||r.score<best.score)best=r;}
- const after=future(best.rounds.map(r=>r.id)),reserves=catalogAllocation(after),remainingGames=catalogGames(after).filter(g=>!catalogUsed(after,g)),pairGames=remainingGames.filter(g=>reserveFits(after,g,{phase:'salvation',mode:'ffa',teams:salvationCapacity(n),size:1})).map(g=>g.name);
- const matrix=[];for(const phase of ['groups','survival'])for(const [mode,teams,size] of [['ffa',4,1],['ffa',4,2],['multi',4,2],['ffa',3,2],['multi',3,2],['duel',2,2],['duel',2,3],['duel',2,4]]){if(phase==='survival'&&teams===4)continue;matrix.push({phase,mode,teams,size,games:(phase==='groups'?available:remainingGames).filter(g=>reserveFits(after,g,{phase,mode,teams,size})).map(g=>g.name)});}
- const survivalMax=3*(s.later?.phase==='survival'?(s.later.startingLives??5):3)-1;
- const warnings=[];if(!live)warnings.push('Roster de ejemplo; el draft real puede cambiar la compatibilidad.');if(best.remaining)warnings.push('La búsqueda no agotó todas las participaciones; no demuestra que sea imposible.');if(reserves.covered<reserves.needed)warnings.push('Déficit de '+(reserves.needed-reserves.covered)+' juegos distintos en reservas.');if((s.catalogReserve?.survival??5)<survivalMax)warnings.push('Supervivencia puede necesitar hasta '+survivalMax+' partidas incluyendo desempate.');if(pairGames.length<4)warnings.push('El FFA de salvación necesita cuatro juegos distintos.');
- return {...best,n,limit,live:!!live,members,total,reserves,pairGames,matrix,warnings,review:catalogGames(s).filter(g=>g.review).map(g=>g.name)};
+ const roster=activePlayers(source),n=Number(opts.players??roster.length),limit=source.appearanceLimit||4;
+ if(!Number.isInteger(n)||n<8||n>16||n>roster.length)throw Error('Selecciona entre 8 y 16 jugadores activos.');
+ const names=roster.slice(0,n);
+ const live=!!(teamCount(source)===4&&draftComplete(source)&&source.groups&&!source.later&&n===roster.length&&activeTeams(source).length===4);
+ const s={...source,teamCount:4,players:names,inactivePlayers:[],later:null};
+ if(!live){
+  s.captains=names.slice(0,4);
+  s.picks=names.slice(4).map((name,i)=>({name,team:i%4}));
+  s.groups={players:{},rounds:[],eliminatedTeams:[]};
+ }
+ const members=teamIndices(s).map(i=>teamMembers(s,i).filter(name=>!s.groups.players[name]?.eliminated));
+ const left=Object.fromEntries(members.flat().map(name=>[name,Math.max(0,limit-appearances(s,name))]));
+ const total=Object.values(left).reduce((a,b)=>a+b,0);
+ const routes=[...new Set(members.map(team=>team.length))].sort().map(out=>{
+  const remaining=n-out,rescue=remaining===11,qualified=remaining+Number(rescue);
+  const survival=qualified>8;
+  const ffa=qualified===12?[8]:qualified===10?[6,7]:qualified===9?[6]:[qualified];
+  const unique=1+8+Number(rescue)+(survival?5:0)+4+TOP_FOUR_ROUNDS;
+  return {out,remaining,rescue,qualified,survival,ffa,unique,matches:unique+3};
+ });
+ const longest=routes.reduce((a,b)=>a.unique>=b.unique?a:b);
+ const capacity=Math.max(...routes.flatMap(r=>r.ffa));
+ const games=catalogGames(s).filter(g=>!g.seed&&!g.review&&!catalogUsed(s,g));
+ const warnings=[],slots=[],rounds=[],reserves=[];
+ const pending=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]];
+ let ffas=2;
+ for(const r of s.groups.rounds.filter(r=>!r.cancelled)){
+  const ids=matchTeams(s,r);
+  const index=pending.findIndex(pair=>ids.length===2&&pair.every(i=>ids.includes(i)));
+  if(index>=0)pending.splice(index,1);
+  else if(ids.length===4&&r.mode==='ffa'&&ffas)ffas--;
+  else warnings.push('Hay una ronda adicional fuera del calendario estándar.');
+ }
+  function lineup(g,ids,size,left,seed){const rule=gameRule(s,g.id);if(ids.length*size>rule.maxPlayers)return null;const rows=ids.map(i=>{const sort=(a,b)=>left[b]-left[a]||names.indexOf(a)-names.indexOf(b),pool=members[i].filter(n=>left[n]>0),pads=pool.filter(n=>s.controllers[n]===true).sort(sort),keys=rule.controllerOnly?[]:pool.filter(n=>s.controllers[n]!==true).sort(sort);return {i,pads,keys,min:Math.max(0,size-pads.length),max:Math.min(size,keys.length,rule.maxKeyboardPerTeam)};});if(rows.some(r=>r.min>r.max)||rows.reduce((a,r)=>a+r.min,0)>rule.maxKeyboard)return null;let spare=rule.maxKeyboard-rows.reduce((a,r)=>a+r.min,0);for(const r of rows){r.k=r.min;while(r.k<r.max&&spare>0){const key=r.keys[r.k],pad=r.pads[size-r.k-1];if(!key||!pad||left[key]<left[pad]||seed%3===0&&left[key]===left[pad])break;r.k++;spare--;}}return rows.map(r=>({team:r.i,names:r.pads.slice(0,size-r.k).concat(r.keys.slice(0,r.k))}));}
+ function slot(label,phase,mode,count,sizes,teams){
+  const options=[];
+  for(const game of games){
+   if(!catalogPhase(game,phase))continue;
+   const rule=gameRule(s,game.id);
+   if(teams&&!rule.roulette)continue;
+   const valid=sizes.filter(size=>teams?
+    catalogMode(game,mode,count,size)&&lineup(game,teams,size,left,1):
+    reserveFits(s,game,{phase,mode,teams:count,size}));
+   if(valid.length)options.push({game,sizes:valid});
+  }
+  options.sort((a,b)=>b.sizes[0]-a.sizes[0]);
+  slots.push({label,phase,mode,count,teams,options});
+ }
+ for(const ids of pending){
+  const sizes=[4,3,2].filter(k=>ids.every(i=>members[i].length>=k));
+  slot(ids.map(i=>String.fromCharCode(65+i)).join(' vs. '),'groups','duel',2,sizes,ids);
+ }
+ const ffaSize=members.some(team=>team.length===2)?1:2;
+ for(let i=0;i<ffas;i++)slot('FFA de grupos '+(3-ffas+i),'groups','ffa',4,[ffaSize],[0,1,2,3]);
+ if(longest.rescue)slot('Rescate de 1 jugador','groups','ffa',longest.out,[1]);
+ if(longest.survival){
+  const maxSize=routes.every(r=>r.qualified===12)?4:3;
+  for(let i=1;i<=4;i++)slot('Supervivencia '+i,'survival','multi',3,maxSize===4?[4,3,2,1]:[3,2,1]);
+  slot('Muerte súbita','survival','duel',2,[2,3,1]);
+ }
+ for(let i=1;i<=4;i++)slot('Salvación '+i,'salvation','ffa',capacity,[1]);
+ for(let i=1;i<=TOP_FOUR_ROUNDS;i++)slot('Top 4 · '+i,'top4','ffa',4,[1]);
+ // Reassign earlier choices when another phase needs the same title.
+ const owners=new Map();
+ function assign(target,seen){
+  for(const option of target.options){
+   const id=option.game.id;
+   if(seen.has(id))continue;
+   seen.add(id);
+   if(!owners.has(id)||assign(owners.get(id),seen)){
+    owners.set(id,target);
+    target.choice=option;
+    return true;
+   }
+  }
+  return false;
+ }
+ for(const target of slots.slice().sort((a,b)=>a.options.length-b.options.length))assign(target,new Set());
+ for(const target of slots){
+  const {teams,mode,choice,label,count}=target;
+  if(!choice){warnings.push(label+' · Falta un título compatible sin repetir.');continue;}
+  const game=choice.game;
+  if(!teams){
+   reserves.push({label,game:game.name,format:mode==='ffa'?'FFA de '+count:Array(count).fill(choice.sizes[0]).join('v')});
+   continue;
+  }
+  let lines,size;
+  for(size of choice.sizes){
+   lines=lineup(game,teams,size,left,1);
+   if(lines)break;
+  }
+  if(!lines){warnings.push(label+' · Faltan participaciones o controles para esta alineación.');continue;}
+  for(const row of lines)for(const name of row.names)left[name]--;
+  rounds.push({label,game:game.name,teams,mode,size,lineups:lines});
+ }
+ const remaining=Object.values(left).reduce((a,b)=>a+b,0);
+ const finalPool=catalogGames(s).filter(g=>catalogPhase(g,'final')&&g.duel.includes(1)).length;
+ if(finalPool<5)warnings.push('Gran Final aparte · '+finalPool+'/5 títulos 1v1 habilitados. Pueden reutilizarse juegos anteriores.');
+ return {live,n,limit,members,total,remaining,left,rounds,reserves,routes,warnings,capacity,needed:slots.length,planned:rounds.length+reserves.length};
 }
-
 function catalogSave(s,a){
  if(a.rev!==s.rev)throw Error('El catálogo cambió.');if(s.later?.pendingRound||s.groups?.rounds.some(r=>r.winner==='pending'))throw Error('Termina la ronda en curso antes de modificar el catálogo.');
  if(a.type==='catalogReserve'){if(!Number.isInteger(a.pairs)||a.pairs<0||a.pairs>12||!Number.isInteger(a.survival)||a.survival<0||a.survival>14)throw Error('Reserva inválida.');const ffa=a.survivalFFA??Math.min(a.survival,s.catalogReserve?.survivalFFA??0),duel=a.survivalDuel??Math.min(a.survival-ffa,s.catalogReserve?.survivalDuel??0),fs=a.ffaSize??s.catalogReserve?.ffaSize??2,ds=a.duelSize??s.catalogReserve?.duelSize??2;if(!Number.isInteger(ffa)||!Number.isInteger(duel)||ffa<0||duel<0||ffa+duel>a.survival||![1,2,3].includes(fs)||![1,2,3].includes(ds))throw Error('Distribución inválida.');s.catalogReserve={pairs:a.pairs,survival:a.survival,survivalFFA:ffa,survivalDuel:duel,ffaSize:fs,duelSize:ds};return;}
