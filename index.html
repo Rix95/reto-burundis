@@ -93,7 +93,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'jackbox-spin-the-wheel',name:'Jackbox · The Wheel of Enormous Proportions',categories:['Trivia','Azar'],size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'trivia-murder-party-2',name:'Trivia Murder Party 2',size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'age-of-empires-ii',name:'Age of Empires II',size:4,duel:[1,2,3,4],ffa:0,phases:['groups','survival','alliances']},
- {id:'quixort',name:'Quixort',size:4,duel:[4],ffa:0,phases:['groups','survival']},
+ {id:'quixort',name:'Quixort',size:4,duel:[2,3,4],ffa:0,phases:['groups','survival']},
  {id:'brawlhalla',name:'Brawlhalla',size:2,duel:[1,2],ffa:4,phases:['groups','survival','alliances']},
  {id:'towerfall-ascension',name:'TowerFall Ascension',size:2,duel:[2],ffa:4,phases:['alliances']},
  {id:'ultimate-chicken-horse',name:'Ultimate Chicken Horse',size:1,duel:[],ffa:4,phases:['groups','survival']},
@@ -103,7 +103,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'skribbl-io',name:'skribbl.io',size:4,duel:[],ffa:20,phases:['groups','survival']},
  {id:'pico-park',name:'PICO PARK',size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'serpientes-y-escaleras',name:'Serpientes y Escaleras',size:1,duel:[],ffa:4,phases:['groups','survival']},
- {id:'meccha-chameleon',name:'MECCHA CHAMELEON',size:2,duel:[],ffa:10,phases:['groups','survival']},
+ {id:'meccha-chameleon',name:'MECCHA CHAMELEON',size:2,duel:[2,3,4],ffa:10,phases:['groups','survival']},
  {id:'overcooked',name:'Overcooked',size:2,duel:[2],ffa:0,phases:['groups']},
  {id:'tetris-online',name:'Tetris Online',size:1,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'liars-dice',name:"Liar's Dice",size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
@@ -240,7 +240,9 @@ function planTournament(source,opts={}){
   return false;
  }
  for(const target of slots.slice().sort((a,b)=>a.options.length-b.options.length))assign(target,new Set());
- for(const target of slots){
+ // Allocate fixed-size group FFAs before flexible duels consume appearances.
+ const fixedFFA=x=>x.teams&&x.mode==='ffa'?1:0;
+ for(const target of slots.slice().sort((a,b)=>fixedFFA(b)-fixedFFA(a))){
   const {teams,mode,choice,label,count}=target;
   if(!choice){warnings.push(label+' · Falta un título compatible sin repetir.');continue;}
   const game=choice.game;
@@ -257,6 +259,7 @@ function planTournament(source,opts={}){
   for(const row of lines)for(const name of row.names)left[name]--;
   rounds.push({label,gameId:game.id,game:game.name,teams,mode,size,lineups:lines});
  }
+ rounds.sort((a,b)=>Number(a.mode==='ffa')-Number(b.mode==='ffa'));
  const remaining=Object.values(left).reduce((a,b)=>a+b,0);
  const finalPool=catalogGames(s).filter(g=>catalogPhase(g,'final')&&g.duel.includes(1)).length;
  if(finalPool<5)warnings.push('Gran Final aparte · '+finalPool+'/5 títulos 1v1 habilitados. Pueden reutilizarse juegos anteriores.');
@@ -297,7 +300,7 @@ function standings(s){return teamIndices(s).map(i=>{const matches=(s.groups?.rou
 function phaseFull(s){return !!s.groups?.matchTarget&&s.groups.rounds.filter(r=>!r.cancelled).length>=s.groups.matchTarget;}
 function recordElimination(s,names,now){s.groups.ceremony={id:s.rev+1,at:now,names:names.slice()};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {players:names.slice(),inactivePlayers:[],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:4,championshipVersion:2,catalogVersion:1,gameRules:{}};}
+function initial(){return {players:names.slice(),inactivePlayers:[],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',appearanceLimit:4,championshipVersion:2,catalogVersion:2,gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -386,6 +389,14 @@ function upgradeState(s,now=Date.now()){
   const rule=s.catalogRules?.overcooked;
   if(rule?.review&&rule.phases?.includes('groups')&&rule.duel?.includes(2))rule.review=false;
   s.catalogVersion=1;
+  changed=true;
+ }
+ if(s.catalogVersion<2){
+  for(const id of ['quixort','meccha-chameleon']){
+   const rule=s.catalogRules?.[id];
+   if(rule?.duel?.length===1&&rule.duel[0]===4)rule.duel=[2,3,4];
+  }
+  s.catalogVersion=2;
   changed=true;
  }
  if(!Object.hasOwn(s,'seeding')){s.seeding={active:false,winners:[]};changed=true;}if(Array.isArray(s.rubrics)){const next=normalizeRubrics(s.rubrics);if(next.some((n,i)=>n!==s.rubrics[i])){s.rubrics=next;changed=true;}}if((s.championshipVersion||0)<2){
