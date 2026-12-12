@@ -196,7 +196,7 @@ function planTournament(source,opts={}){
   function lineup(g,ids,size,left,seed){const rule=gameRule(s,g.id);if(ids.length*size>rule.maxPlayers)return null;const rows=ids.map(i=>{const sort=(a,b)=>left[b]-left[a]||names.indexOf(a)-names.indexOf(b),pool=members[i].filter(n=>left[n]>0),pads=pool.filter(n=>s.controllers[n]===true).sort(sort),keys=rule.controllerOnly?[]:pool.filter(n=>s.controllers[n]!==true).sort(sort);return {i,pads,keys,min:Math.max(0,size-pads.length),max:Math.min(size,keys.length,rule.maxKeyboardPerTeam)};});if(rows.some(r=>r.min>r.max)||rows.reduce((a,r)=>a+r.min,0)>rule.maxKeyboard)return null;let spare=rule.maxKeyboard-rows.reduce((a,r)=>a+r.min,0);for(const r of rows){r.k=r.min;while(r.k<r.max&&spare>0){const key=r.keys[r.k],pad=r.pads[size-r.k-1];if(!key||!pad||left[key]<left[pad]||seed%3===0&&left[key]===left[pad])break;r.k++;spare--;}}return rows.map(r=>({team:r.i,names:r.pads.slice(0,size-r.k).concat(r.keys.slice(0,r.k))}));}
  function slot(label,phase,mode,count,sizes,teams){
   const options=[];
-  for(const game of games){
+  for(const game of opts.randomIndex?betaShuffle(games,opts.randomIndex):games){
    if(!catalogPhase(game,phase))continue;
    const rule=gameRule(s,game.id);
    if(teams&&!rule.roulette)continue;
@@ -1298,6 +1298,7 @@ function renderTournamentPlanner(){
  <p class="catalog-warn" id="plan-error" role="alert"></p><div id="plan-results"></div>`;
  $('plan-catalog').onclick=()=>selectSidePage('catalog-admin');
  function show(p){
+  $('plan-run').textContent='Generar otro escenario';
   const chip=(label,value)=>'<article><small>'+label+'</small><b>'+value+'</b></article>';
   const route=r=>{
    const path=[r.remaining+' tras grupos'];
@@ -1323,17 +1324,29 @@ function renderTournamentPlanner(){
   save.disabled=!!state.later?.pendingRound||!!state.groups?.rounds.some(r=>r.winner==='pending');
   save.onclick=()=>act({type:'catalogReserve',rev:state.rev,pairs:4,survival:p.routes.some(r=>r.survival)?5:0,survivalFFA:0,survivalDuel:0});
  }
- function run(){
+ function run(refresh=false){
   try{
    plannerOptions={players:Number($('plan-players').value)};
-   plannerResult=planTournament(state,plannerOptions);
+   const previous=refresh&&plannerRevision===state.rev&&plannerResult?.n===plannerOptions.players?plannerResult:null;
+   const signature=rows=>JSON.stringify(rows.map(r=>[r.label,r.game,r.size]));
+   let next=previous;
+   if(previous){
+    const groups=signature(previous.rounds),reserves=signature(previous.reserves);
+    for(let i=0;i<8;i++){
+     const candidate=planTournament(state,{...plannerOptions,randomIndex:max=>Math.floor(Math.random()*max)});
+     if(candidate.planned<previous.planned)continue;
+     if(signature(candidate.rounds)!==groups){next=candidate;break;}
+     if(signature(candidate.reserves)!==reserves)next=candidate;
+    }
+   }else next=planTournament(state,plannerOptions);
+   plannerResult=next;
    plannerRevision=state.rev;
-   $('plan-error').textContent='';
+   $('plan-error').textContent=next===previous?'No se encontró otra combinación con la misma cobertura. Intenta de nuevo.':'';
    show(plannerResult);
   }catch(e){$('plan-results').innerHTML='';$('plan-error').textContent=e.message;}
  }
- $('plan-run').onclick=run;
- $('plan-players').onchange=run;
+ $('plan-run').onclick=()=>run(true);
+ $('plan-players').onchange=()=>run();
  if(active<8)$('plan-error').textContent='Se necesitan 8 jugadores activos.';
  else if(plannerResult&&plannerRevision===state.rev&&plannerResult.n===selected)show(plannerResult);
  else run();
