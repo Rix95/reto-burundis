@@ -953,7 +953,7 @@ function updateSpotlightLock(){
  const el=$('group-spotlight');
  if(el&&el.dataset.active==='1'&&!active&&draftComplete(state)){renderGroups();}
 }
-const picturedGames=new Set(["meccha-chameleon","osu","overthrow","quixort","skribbl-io","tetris-online","trivia-murder-party-2","bombparty","jackbox-spin-the-wheel","fall-guys","duck-game","shellshock-live","age-of-empires-ii","brawlhalla","towerfall-ascension","ultimate-chicken-horse","speedrunners","pico-park","overcooked","move-or-die","pubg","cs2"]);
+const picturedGames=new Set(["serpientes-y-escaleras","liars-dice","meccha-chameleon","osu","overthrow","quixort","skribbl-io","tetris-online","trivia-murder-party-2","bombparty","jackbox-spin-the-wheel","fall-guys","duck-game","shellshock-live","age-of-empires-ii","brawlhalla","towerfall-ascension","ultimate-chicken-horse","speedrunners","pico-park","overcooked","move-or-die","pubg","cs2"]);
 function gameArtwork(id){
  if(!picturedGames.has(id))return '';
  return '<img class="game-artwork" src="/assets/games/'+id+'.webp" width="460" height="215" alt="" loading="lazy" decoding="async">';
