@@ -1135,12 +1135,16 @@ function schedulePanel(){
 }
 function groupSpotlight(host){
  const rounds=state.groups.rounds,current=rounds.filter(r=>r.winner==='pending').at(-1)||null,last=rounds.at(-1),pool=roulettePool(state),active=rouletteActive(state,serverNow());
- const display=current||last,idx=display?rounds.indexOf(display):-1;
- const live=active&&last?.roulette?.revealAt>serverNow();
- const title=live?'Sorteando juego…':display?(current?'RONDA '+(idx+1):'ÚLTIMA RONDA · '+(idx+1)):'PRÓXIMO RETO';
- const gameName=live?'¿Cuál será?':display?gameById(display.gameId,state)?.name||display.title:'¿Qué jugamos?';
+ const slot=!current?scheduledSlot(state):null;
+ const display=current||(slot?null:last);
+ const idx=slot?state.groups.schedule.indexOf(slot):display?rounds.indexOf(display):-1;
+ const fixture=slot||state.groups.schedule?.[idx];
+ const label=fixture?.tie?' · DESEMPATE':fixture?.mode==='ffa'?' · FFA':'';
+ const live=active&&current?.roulette?.revealAt>serverNow();
+ const title=slot||current?'RONDA '+(idx+1)+label:display?'RONDA '+(idx+1)+label+' · FINALIZADA':'PRÓXIMO RETO';
+ const gameName=live?'Sorteando juego…':slot?'Por sortear':display?gameById(display.gameId,state)?.name||display.title:'¿Qué jugamos?';
  const fmt=!live&&display&&Number.isInteger(display.size)?matchTeams(state,display).map(i=>display.locked?(display.lineups?.[i]?.length||0):display.size).join(' vs ').toUpperCase():'';
- return `<section class="panel group-spotlight" id="group-spotlight" aria-labelledby="spotlight-title">${schedulePanel()}<div ${currentDay(state)?'hidden style="display:none"':''} class="spotlight-stage ${current?.locked?'arena-live':''}"><div class="spotlight-main"><div class="spotlight-round">${esc(title)}</div><h2 id="spotlight-title">${esc(gameName)}</h2>${fmt?`<span class="spotlight-format">${fmt}</span>`:''}${current&&!live?lineupClockMarkup(current):''}${current?.locked?roundArena(current):''}${!current&&last?.winnerTeamName?`<div class="round-last-winner">🏆 ${esc(last.winnerTeamName)}</div>`:''}</div>${host?`<div class="spotlight-actions"><button class="primary" id="spin-games" ${pool.length&&!active?'':'disabled'}>🎲 Sortear juego</button><button class="small" id="spotlight-manual" ${active?'disabled':''}>Elegir juego</button><button class="small" id="preview-wheel">Vista previa</button></div>`:''}</div></section>`;
+ return `<section class="panel group-spotlight" id="group-spotlight" aria-labelledby="spotlight-title">${schedulePanel()}<div ${currentDay(state)?'hidden style="display:none"':''} class="spotlight-stage ${current?.locked?'arena-live':''}"><div class="spotlight-main"><div class="spotlight-round">${esc(title)}</div><h2 id="spotlight-title">${esc(gameName)}</h2>${fmt?`<span class="spotlight-format">${fmt}</span>`:''}${current&&!live?lineupClockMarkup(current):''}${current?.locked?roundArena(current):''}${!slot&&!current&&last?.winnerTeamName?`<div class="round-last-winner">🏆 ${esc(last.winnerTeamName)}</div>`:''}</div>${host?`<div class="spotlight-actions"><button class="primary" id="spin-games" ${pool.length&&!active?'':'disabled'}>🎲 Sortear juego</button><button class="small" id="spotlight-manual" ${active?'disabled':''}>Elegir juego</button><button class="small" id="preview-wheel">Vista previa</button></div>`:''}</div></section>`;
 }
 function updateSpotlightLock(){
  const active=rouletteActive(state,serverNow()),busy=!canOpenGroupRound(state),spin=$('spin-games'),manual=$('spotlight-manual'),create=$('add-round')?.querySelector('button.primary');
