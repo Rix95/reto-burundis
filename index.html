@@ -572,6 +572,10 @@ function betaShuffle(list,rng){let a=list.slice();for(let i=a.length-1;i>0;i--){
 function betaCanStart(s){return !s.later&&draftComplete(s)&&teamCount(s)===4&&activeTeams(s).length===3&&!s.groups.rounds.some(r=>r.winner==='pending');}
 function betaTurn(t){return t.order[t.cursor];}
 function betaSurvival(t){t.phase='survival';t.startingLives=3;t.teams.forEach(x=>{x.lives=t.startingLives;x.eliminated=false;});t.tie=[];}
+function canRecoverSalvation(s){
+ const t=s.later;
+ return !!t&&!t.short&&activePlayers(s).length>10&&['alliances','pairs','odd'].includes(t.phase)&&!t.pendingRound&&t.history.some(r=>r.stage==='survival')&&!t.history.some(r=>r.stage==='salvation')&&!t.archivedPairs;
+}
 function salvationPlayed(t){return t.history.filter(r=>r.stage==='salvation').length;}
 function startIndividualSalvation(t,names){
  if(names.length<6||names.length>8||new Set(names).size!==names.length)throw Error('Se requieren 6–8 supervivientes.');
@@ -702,6 +706,14 @@ function betaApply(s,a,role,now,rng,actor){
  if(a.type==='betaVote'){const from=host&&a.from?a.from:actor;if(phase!=='assembly'||!t.pool.includes(from)||!t.pool.includes(a.to)||t.votes.some(v=>v.from===from))throw Error('Voto inválido o duplicado.');t.votes.push({from,to:a.to,manual:host&&from!==actor});if(t.votes.length===t.pool.length){const counts=Object.fromEntries(t.pool.map(n=>[n,t.votes.filter(v=>v.to===n).length]));t.ranking=[...new Set(Object.values(counts))].sort((a,b)=>b-a).flatMap(v=>betaShuffle(t.pool.filter(n=>counts[n]===v),rng).map(name=>({name,votes:v})));const need=t.protected?2:3,cs=t.ranking.slice(0,need).map(x=>x.name);t.teams=t.protected?[{...t.protected,members:t.protected.members.slice()}]:[];t.teams.push(...cs.map(captain=>({captain,members:[captain]})));t.draftPool=t.pool.filter(n=>!cs.includes(n));t.order=t.draftPool.map((_,i)=>(t.protected?1:0)+i%need);t.cursor=0;t.phase='draft2';}return;}
  if(a.type==='betaPick'){const i=betaTurn(t);if(phase!=='draft2'||!t.teams[i]||(!host&&actor!==t.teams[i].captain)||!t.draftPool.includes(a.name))throw Error('Pick inválido.');t.teams[i].members.push(a.name);t.draftPool=t.draftPool.filter(n=>n!==a.name);t.cursor++;if(!t.draftPool.length)betaSurvival(t);return;}
  if(!host)throw Error('Solo el organizador puede registrar resultados.');
+ if(a.type==='betaRecoverSalvation'){
+  if(!canRecoverSalvation(s))throw Error('Recuperación no disponible.');
+  const archive={pairs:t.pairs,bracket:t.bracket,history:t.history.filter(r=>['alliances','odd'].includes(r.stage))};
+  afterSurvival(t);
+  t.archivedPairs=archive;t.history=t.history.filter(r=>!['alliances','odd'].includes(r.stage));
+  delete t.bracket;delete t.qualified;
+  return;
+ }
  if(a.type==='betaSelectGame'){betaSelectRound(s,t,a,now,rng);return;}
  if(a.type==='betaCancelGame'){if(!t.pendingRound||t.pendingRound.revealAt>now)throw Error('No hay una ronda disponible para cancelar.');t.pendingRound=null;return;}
  if(a.type==='betaSurvival'){if(phase!=='survival')throw Error('Fase incorrecta.');const tie=t.tie.length>0,ids=tie?t.tie:t.pendingRound?.teams;if(!Array.isArray(ids)||ids.length<2||ids.length>3||new Set(ids).size!==ids.length||ids.some(i=>!Number.isInteger(i)||!t.teams[i]||t.teams[i].eliminated)||!ids.includes(a.winner))throw Error('Enfrentamiento inválido.');betaGame(s,t,a,tie?'survivalTie':'survival',ids,a.winner,now);if(tie){for(const i of ids){t.teams[i].lives=i===a.winner?1:0;t.teams[i].eliminated=i!==a.winner;}t.tie=[];afterSurvival(t);return;}ids.filter(i=>i!==a.winner).forEach(i=>t.teams[i].lives--);const zero=ids.filter(i=>t.teams[i].lives===0);if(zero.length===2)t.tie=zero;else if(zero.length===1){t.teams[zero[0]].eliminated=true;afterSurvival(t);}return;}
@@ -1424,7 +1436,7 @@ function rbBracket(t){const r=t.bracket,w=r.results,is3=t.pairs.length===3;
 }
 function rbHistory(t){
  const label=(x,i)=>typeof i==='string'?i:x.stage==='alliances'?'Pareja '+String.fromCharCode(65+i):t.teams[i]?captainIdentity(t.teams[i].captain,i).name:'Equipo '+String.fromCharCode(65+i);
- return '<div class="rb-history">'+(t.history.length?t.history.slice().reverse().map((x,i)=>'<article><div><small>Ronda '+(t.history.length-i)+' · '+esc(x.label||BETA_PHASES[x.stage]||x.stage)+'</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.format||'')+'</small></div><div><small>'+esc((x.teams||[]).map(j=>label(x,j)).join(' vs '))+'</small><strong>'+esc(x.eliminated?'Eliminado: '+x.eliminated:'Ganador: '+label(x,x.winner))+'</strong>'+(x.stage==='alliances'&&t.bracket?.annulled.includes(x.cycle)?'<span class="rb-status out">Ciclo anulado</span>':'')+'</div></article>').join(''):'<p class="muted">Aún no hay partidas registradas.</p>')+'</div>';
+ return '<div class="rb-history">'+(t.archivedPairs?.history||[]).map(x=>'<article><div><small>Archivada · Sin efecto en la clasificación</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.eliminated||('Ganó '+(t.archivedPairs.pairs[x.winner]||[]).join(' y ')))+'</small></div></article>').join('')+(t.history.length?t.history.slice().reverse().map((x,i)=>'<article><div><small>Ronda '+(t.history.length-i)+' · '+esc(x.label||BETA_PHASES[x.stage]||x.stage)+'</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.format||'')+'</small></div><div><small>'+esc((x.teams||[]).map(j=>label(x,j)).join(' vs '))+'</small><strong>'+esc(x.eliminated?'Eliminado: '+x.eliminated:'Ganador: '+label(x,x.winner))+'</strong>'+(x.stage==='alliances'&&t.bracket?.annulled.includes(x.cycle)?'<span class="rb-status out">Ciclo anulado</span>':'')+'</div></article>').join(''):'<p class="muted">Aún no hay partidas registradas.</p>')+'</div>';
 }
 
 let rbSceneKey='',rbSceneTimer=0,rbSceneDismissed='',rbSceneDismissedEvent='',rbSceneAudio=null,rbSceneResume=false;
@@ -1513,6 +1525,7 @@ function renderLater(){
  const el=$('later-view'),t=state.later,host=role==='host',me=discordUser?.participant,send=(type,extra={})=>act({type,rev:state.rev,...extra}),btn=(id,label,primary=true)=>'<button type="button" id="'+id+'" '+(primary?'class="primary"':'')+'>'+label+'</button>',opts=(ns,selected)=>ns.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join(''),sel=(id,ns,selected)=>'<select id="'+id+'">'+opts(ns,selected)+'</select>',val=id=>$(id)?.value,bind=(id,fn)=>{if($(id))$(id).onclick=fn;};
  if(!t){el.innerHTML='<div class="rb-stage"><div class="rb-eyebrow">FASE DE GRUPOS COMPLETADA</div><h2>'+(activePlayers(state).length<=10||activeTeams(state).flatMap(i=>teamMembers(state,i)).length===8?'FFA de Salvación':'El Privilegio del Vencedor')+'</h2><p>Quedan tres equipos.</p>'+btn('later-start','Continuar torneo')+'</div>';bind('later-start',()=>{if(confirm('¿Cerrar la fase de grupos e iniciar las siguientes fases?'))send('betaStart');});return;}
  const phase=t.phase;let body=rbPhaseStrip(t);
+ if(host&&canRecoverSalvation(state))body+='<div class="rb-action"><h3>Recuperar formato individual</h3><p>El torneo comenzó con más de 10 jugadores. Las partidas de parejas se archivarán sin contar en la clasificación. Se conservan Grupos y Supervivencia.</p>'+btn('restore-salvation','Volver al FFA de Salvación')+'</div>';
  if(phase==='salvation'||phase==='lastSave'){
   body+='<div class="rb-action"><h3>FFA de Salvación · '+salvationPlayed(t)+'/'+(t.short?5:4)+'</h3><p>'+(t.short?'Todos juegan las cinco partidas. Las victorias sirven para desempatar en Alianzas. '+(t.remaining.length===6?'Los seis pasan a parejas.':'Cada ganador salva a una persona, incluso a sí mismo. Quien más gane elige la última plaza. Si hay empate, se sortea entre los líderes.'):'Todos juegan las cuatro partidas, incluso si ya están a salvo. Cada ganador elige a alguien sin plaza, incluido él mismo. Los cuatro salvados pasan directamente al Top 4.')+'</p><div class="bar">'+t.remaining.map(n=>'<span>'+esc(n)+' · '+t.ffaWins[n]+(t.saved.includes(n)?' ✓ A salvo':'')+'</span>').join('')+'</div></div>';
   if(phase==='salvation')body+='<section id="later-round-panel" class="rb-round-panel"></section>';
@@ -1584,6 +1597,7 @@ function renderLater(){
  bind('later-keep',()=>{if(confirm('¿Conservar el equipo vencedor?'))send('betaPrivilege',{keep:true});});bind('later-break',()=>{if(confirm('¿Disolver los tres equipos?'))send('betaPrivilege',{keep:false});});
  bind('later-vote',()=>{if(confirm('¿Confirmar voto público por '+val('later-to')+'?'))send('betaVote',{from:val('later-from'),to:val('later-to')});});
  el.querySelectorAll('input[name="rb-pick"]').forEach(x=>x.onchange=()=>{$('later-pick').disabled=false;});bind('later-pick',()=>{const n=el.querySelector('input[name="rb-pick"]:checked')?.value;if(n)send('betaPick',{name:n});});
+ bind('restore-salvation',()=>{if(confirm('¿Archivar las rondas de parejas y comenzar el FFA con todos los supervivientes?'))send('betaRecoverSalvation');});
  bind('save-last',()=>{const last=val('last-player');if(confirm('¿Salvar a '+last+' y cerrar el FFA?'))send('betaLastSave',{last});});
  const ffaWins=()=>Array.from(el.querySelectorAll('.ffa-wins'),input=>Number(input.value));
  const pairSelects=[...el.querySelectorAll('.later-pair')];function validatePairs(){const ns=pairSelects.map(x=>x.value),valid=ns.length===new Set(ns).size;$('later-pairs').disabled=!valid;$('rb-pair-error').classList.toggle('hide',valid);return valid;}pairSelects.forEach(x=>x.onchange=validatePairs);if(pairSelects.length)validatePairs();
