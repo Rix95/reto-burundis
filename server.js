@@ -138,7 +138,7 @@ function announceAction(before,after,a){
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupEliminate'){announcement('**EQUIPO ELIMINADO** — '+teamLabel(after,a.team));}
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
- if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+roundFormat(after,r.size));}
+ if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+(r.teams||teamIndices(after)).map(team).join(' vs. ')+' · '+(r.mode==='ffa'?'FFA':r.teams.map(()=>r.size).join(' vs ')));}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index];if(r.winner!=='pending'&&(!old||old.winner!==r.winner||old.title!==r.title))announcement('🏆 **'+(old?'RESULTADO ACTUALIZADO':'RESULTADO')+'** — '+r.title+' · '+winner[r.winner]);else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
 }
