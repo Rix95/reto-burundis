@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
+const {initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const individualTeamLogos=new Set(Object.keys(TEAM_IDENTITIES).map(name=>name.replace(/\s+/g,'-')+'.webp'));
@@ -62,6 +62,7 @@ function cookie(req,name){return (req.headers.cookie||'').split(';').map(x=>x.tr
 function setCookie(name,value,age){return name+'='+value+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(secureCookie?'; Secure':'');}
 function redirect(res,to,cookies=[]){res.writeHead(303,{'Location':to,'Set-Cookie':cookies,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});res.end();}
 function identity(req){const id=sessionKey(cookie(req,'burundis_session'));const session=sessions.get(id);if(!session||session.expires<=Date.now()){sessions.delete(id);return null;}return session;}
+if(!discordPlayers.Johnzx&&discordPlayers['Jugador #16'])discordPlayers.Johnzx=discordPlayers['Jugador #16'];
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
 function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
 function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
@@ -133,7 +134,7 @@ function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;a
 function announceAction(before,after,a){
  const team=i=>teamLabel(after,i),winner={...Object.fromEntries(teamIndices(after).map(i=>[teamId(i),team(i)])),draw:'Empate',pending:'Pendiente'};
  if(a.type==='start')announcement('👑 **DRAFT INICIADO** — '+teamIndices(after).map(team).join(' vs. '));
- if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/'+(after.players.length-teamIndices(after).length)+'** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
+ if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/'+(activePlayers(after).length-teamIndices(after).length)+'** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupEliminate'){announcement('**EQUIPO ELIMINADO** — '+teamLabel(after,a.team));}

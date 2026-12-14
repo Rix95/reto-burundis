@@ -1,4 +1,4 @@
-const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Jugador #16'];
+const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Johnzx','Geris'];
 
 const CATALOG_PHASES=['groups','survival','salvation','top4','final'];
 const CATALOG_DEFAULTS=Object.freeze([
@@ -263,7 +263,7 @@ function standings(s){return teamIndices(s).map(i=>{const matches=(s.groups?.rou
 function phaseFull(s){return !!s.groups?.matchTarget&&s.groups.rounds.filter(r=>!r.cancelled).length>=s.groups.matchTarget;}
 function recordElimination(s,names,now){s.groups.ceremony={id:s.rev+1,at:now,names:names.slice()};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {players:names.slice(),inactivePlayers:[],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:2,gameRules:{}};}
+function initial(){return {players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:2,gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -275,7 +275,8 @@ function available(s){return activePlayers(s).filter(n=>!s.captains.includes(n)&
 const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
  ["rix",Object.freeze({"name":"Los Reales de Rix","color":"#D4AF37","emblem":"crown"})],
  ["tht",Object.freeze({"name":"Los Cangreburguitos","color":"#FF6666","emblem":"crab"})],
- ["johnzx",Object.freeze({"name":"Los Verdes del Johnzx","color":"#22C55E","emblem":"aura"})],
+ ["geris",Object.freeze({"name":"Team Pekora","color":"#77C8FF","emblem":"rabbit"})],
+ ["johnzx",Object.freeze({"name":"Los Verdes","color":"#22C55E","emblem":"aura"})],
  ["exait",Object.freeze({"name":"Los Payasos de Exait","color":"#A855F7","emblem":"clown"})],
  ["sailant",Object.freeze({"name":"Las Jurisprudencias de Sailant","color":"#6091FF","emblem":"scales"})],
  ["futter",Object.freeze({"name":"Fuerza GeForce","color":"#A3E635","emblem":"chip"})],
@@ -410,6 +411,21 @@ function validLineup(s,r,team,names){
 }
 function upgradeState(s,now=Date.now()){
  let changed=false;
+ if(!s.rosterVersion){
+  const has=name=>s.players.some(p=>p.toLowerCase()===name.toLowerCase());
+  if(s.players.includes('Jugador #16')&&!has('Johnzx')){
+   // Keep player references in historical rounds and keyed profiles consistent.
+   for(const key of ['players','inactivePlayers','ratings','controllers','seeding','captains','picks','groups','later']){
+    if(s[key])s[key]=JSON.parse(JSON.stringify(s[key]).replaceAll('"Jugador #16"','"Johnzx"'));
+   }
+  }
+  if(!has('Geris')){
+   s.players.push('Geris');
+   s.inactivePlayers=[...new Set([...(s.inactivePlayers||[]),'Geris'])];
+  }
+  s.rosterVersion=1;
+  changed=true;
+ }
  if(!s.lifeMode){
   s.lifeMode=!s.started&&!s.seeding?.active&&s.appearanceLimit===4?'balanced':'fixed';
   s.defaultNextLifeMode=s.started||s.seeding?.active;
@@ -787,11 +803,11 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
     if(!Array.isArray(a.rubrics)||a.rubrics.length!==5||!normalizeRubrics(a.rubrics).every((v,i)=>v===s.rubrics[i]))throw Error('Las cinco rúbricas del respaldo deben coincidir en nombre y orden.');
     if(!a.ratings||typeof a.ratings!=='object'||Array.isArray(a.ratings))throw Error('Respaldo inválido.');
     const entries=Object.entries(a.ratings);
-    if(entries.length>16||entries.some(([n,v])=>!s.players.includes(n)||Object.hasOwn(Object.prototype,n)||!Array.isArray(v)||v.length!==5||v.some(x=>!Number.isInteger(x)||x<0||x>5)||v.reduce((a,b)=>a+b,0)!==16))throw Error('El respaldo debe contener jugadores actuales y cinco valores de 0 a 5 que sumen 16 por jugador.');
+    if(entries.length>s.players.length||entries.some(([n,v])=>!s.players.includes(n)||Object.hasOwn(Object.prototype,n)||!Array.isArray(v)||v.length!==5||v.some(x=>!Number.isInteger(x)||x<0||x>5)||v.reduce((a,b)=>a+b,0)!==16))throw Error('El respaldo debe contener jugadores actuales y cinco valores de 0 a 5 que sumen 16 por jugador.');
     const controls=a.controllers===undefined?{}:a.controllers;
     if(!controls||typeof controls!=='object'||Array.isArray(controls))throw Error('Respaldo de mandos inválido.');
     const controlEntries=Object.entries(controls);
-    if(controlEntries.length>16||controlEntries.some(([n,v])=>!s.players.includes(n)||Object.hasOwn(Object.prototype,n)||typeof v!=='boolean')||(!entries.length&&!controlEntries.length))throw Error('Respaldo de mandos inválido o vacío.');
+    if(controlEntries.length>s.players.length||controlEntries.some(([n,v])=>!s.players.includes(n)||Object.hasOwn(Object.prototype,n)||typeof v!=='boolean')||(!entries.length&&!controlEntries.length))throw Error('Respaldo de mandos inválido o vacío.');
     for(const [name,values] of entries)s.ratings[name]=values.slice();
     for(const [name,value] of controlEntries)s.controllers[name]=value;
     break;
@@ -801,7 +817,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
     if(s.started||![2,3,4].includes(a.count))throw Error('Elige 2, 3 o 4 equipos antes del draft.');
     s.teamCount=a.count;s.captains=teamIndices(s).map(()=>'');s.first=0;break;
    }
-   case 'playerActive': {if(s.started)throw Error('El draft ya comenzó.');if(!s.players.includes(a.name)||typeof a.active!=='boolean')throw Error('Participante inválido.');s.inactivePlayers=(s.inactivePlayers||[]).filter(n=>n!==a.name);if(!a.active)s.inactivePlayers.push(a.name);break;}
+   case 'playerActive': {if(s.started)throw Error('El draft ya comenzó.');if(!s.players.includes(a.name)||typeof a.active!=='boolean')throw Error('Participante inválido.');if(a.active&&!activePlayers(s).includes(a.name)&&activePlayers(s).length>=16)throw Error('Desmarca a un participante antes de activar a otro. Máximo 16 activos.');s.inactivePlayers=(s.inactivePlayers||[]).filter(n=>n!==a.name);if(!a.active)s.inactivePlayers.push(a.name);break;}
    case 'start': {
     if(seedingCelebrating(s,now))throw Error('Espera a que termine la celebración.');
     if(activePlayers(s).length<teamCount(s))throw Error('No hay suficientes participantes activos.');
@@ -812,7 +828,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
     s.captains=a.captains.slice();s.first=a.first;s.started=true;s.picks=[];s.groups=null;s.clock=draftComplete(s)?null:newClock(now,teamIndices(s).map(()=>RESERVE_MS));if(draftComplete(s))s.groups=newGroups(s,randomIndex);break;
    }
    case 'rename': {if(s.started)throw Error('El draft ya comenzó.');const n=String(a.name||'').trim(),i=s.players.indexOf(a.oldName);if(i<0||!n||Object.hasOwn(Object.prototype,n)||n.length>35||s.players.some((p,j)=>j!==i&&p.toLowerCase()===n.toLowerCase()))throw Error('Nombre inválido o repetido.');s.players[i]=n;s.inactivePlayers=(s.inactivePlayers||[]).map(p=>p===a.oldName?n:p);if(s.ratings[a.oldName]){s.ratings[n]=s.ratings[a.oldName];delete s.ratings[a.oldName];}if(Object.hasOwn(s.controllers,a.oldName)){s.controllers[n]=s.controllers[a.oldName];delete s.controllers[a.oldName];}break;}
-   case 'add': {if(s.started)throw Error('El draft ya comenzó.');const n=String(a.name||'').trim();if(!n||Object.hasOwn(Object.prototype,n)||n.length>35||s.players.some(p=>p.toLowerCase()===n.toLowerCase())||s.players.length>=16)throw Error('Nombre inválido o repetido.');s.players.push(n);break;}
+   case 'add': {if(s.started)throw Error('El draft ya comenzó.');const n=String(a.name||'').trim();if(!n||Object.hasOwn(Object.prototype,n)||n.length>35||s.players.some(p=>p.toLowerCase()===n.toLowerCase())||s.players.length>=names.length)throw Error('Nombre inválido o repetido.');if(activePlayers(s).length>=16)(s.inactivePlayers??=[]).push(n);s.players.push(n);break;}
    case 'remove': if(s.started)throw Error('El draft ya comenzó.');s.players=s.players.filter(n=>n!==a.name);s.inactivePlayers=(s.inactivePlayers||[]).filter(n=>n!==a.name);delete s.ratings[a.name];delete s.controllers[a.name];break;
    case 'pause': {const t=clockInfo(s,now);if(!t||t.paused||t.expired)throw Error('No se puede pausar este turno.');s.clock.elapsed+=Math.max(0,now-s.clock.startedAt);s.clock.startedAt=null;break;}
    case 'resume': {const t=clockInfo(s,now);if(!t||!t.paused)throw Error('No hay un turno en pausa.');s.clock.startedAt=now;break;}
