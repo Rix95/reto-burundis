@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 const {initial,apply}=require('../model');
-function run(short,count){
+function run(short,count,manual=false){
  let s=initial();
  const names=s.players.slice(0,count),winner=names[0],other=names[1];
  s.later={phase:'salvation',short,teams:[],history:[],remaining:names,saved:[],ffaWins:Object.fromEntries(names.map(n=>[n,0]))};
@@ -18,16 +18,20 @@ function run(short,count){
   assert.throws(()=>act('betaSave',{winner:other}));
   for(const [role,actor] of [['host',null],['host',other],['viewer',other],['viewer',null]])assert.throws(()=>act('betaChooseSave',{saved:names[i],winner},role,actor));
   if(i)assert.throws(()=>act('betaChooseSave',{saved:winner},'viewer',winner));
-  act('betaChooseSave',{saved:names[i]},'viewer',winner);
+  assert.throws(()=>act('betaChooseSave',{saved:names[i],manual:true},'viewer',other));
+  act('betaChooseSave',{saved:names[i],manual},manual?'host':'viewer',manual?null:winner);
+  assert.equal(s.later.history.at(-1).manual,manual);
   assert.equal(s.later.history.at(-1).saved,names[i]);
   assert.throws(()=>act('betaChooseSave',{saved:names[i]},'viewer',winner));
  }
  if(short&&count>6){
   assert.equal(s.later.phase,'lastSave');
   assert.throws(()=>act('betaLastSave',{last:names[5]}));
-  act('betaLastSave',{last:names[5]},'viewer',winner);
+  assert.throws(()=>act('betaLastSave',{last:names[5],manual:true},'viewer',other));
+  act('betaLastSave',{last:names[5],manual},manual?'host':'viewer',manual?null:winner);
+  assert.equal(s.later.lastSaveManual,manual);
  }
  assert.equal(s.later.phase,short?'pairs':'final');
  assert.equal(s.later.remaining.length,short?6:4);
 }
-for(const count of [6,7,8])for(const short of [true,false])run(short,count);
+for(const count of [6,7,8])for(const short of [true,false])for(const manual of [true,false])run(short,count,manual);

@@ -807,9 +807,10 @@ function betaApply(s,a,role,now,rng,actor){
  }
  if(phase==='salvation'&&t.pendingRound?.winner){
   const winner=t.pendingRound.winner,names=t.remaining;
-  if(a.type!=='betaChooseSave'||!actor||actor!==winner)throw Error('Solo el ganador puede decidir la salvación.');
+  const manual=host&&a.manual===true;
+  if(a.type!=='betaChooseSave'||(!manual&&actor!==winner))throw Error('Es el turno del ganador.');
   if(!names.includes(a.saved)||t.saved.includes(a.saved))throw Error('Elige a alguien que aún no esté a salvo.');
-  betaGame(s,t,a,'salvation',names,winner,now,{saved:a.saved});
+  betaGame(s,t,a,'salvation',names,winner,now,{saved:a.saved,manual});
   t.saved.push(a.saved);
   if(!t.short&&salvationPlayed(t)===4){
    t.out=names.filter(n=>!t.saved.includes(n));t.remaining=t.saved.slice();t.finalists=t.saved.slice();
@@ -822,8 +823,10 @@ function betaApply(s,a,role,now,rng,actor){
   return;
  }
  if(phase==='lastSave'&&a.type==='betaLastSave'){
-  if(!actor||actor!==t.lastChooser)throw Error('Solo el líder designado puede elegir la última plaza.');
+  const manual=host&&a.manual===true;
+  if(!manual&&(!actor||actor!==t.lastChooser))throw Error('Es el turno del líder designado.');
   if(!t.remaining.includes(a.last)||t.saved.includes(a.last))throw Error('Selecciona al sexto clasificado.');
+  t.lastSaveManual=manual;
   t.saved.push(a.last);
   t.out=t.remaining.filter(n=>!t.saved.includes(n));
   t.remaining=t.remaining.filter(n=>t.saved.includes(n));
@@ -1611,7 +1614,7 @@ function renderLaterRound(){
   const result=()=>el.querySelector('input[name="rb-result"]:checked')?.value;
   el.querySelectorAll('input[name="rb-result"]').forEach(x=>x.onchange=()=>{$('later-result-confirm').disabled=result()===undefined;});
   bind('later-result-confirm',()=>{const v=result();if(v===undefined)return;if(p.stage==='salvation'){
-   if(confirm('¿Registrar la victoria de '+v+'?'+(!t.short||t.remaining.length>6?' Solo '+v+' podrá elegir a quién salvar.':'')))send('betaSave',{winner:v});
+   if(confirm('¿Registrar la victoria de '+v+'?'+(!t.short||t.remaining.length>6?' Después, '+v+' elegirá a quién salvar.':'')))send('betaSave',{winner:v});
    return;
   }if(!confirm((p.stage==='odd'?'¿Eliminar a ':'¿Confirmar victoria de ')+teamName(p.stage==='odd'?v:Number(v))+'?'))return;send(p.stage==='odd'?'betaOdd':p.stage==='alliances'?'betaAlliance':'betaSurvival',p.stage==='odd'?{loser:v}:{winner:Number(v)});});
   bind('later-cancel',()=>{if(confirm('¿Cancelar esta ronda sin registrar resultado?'))send('betaCancelGame');});return;
@@ -1642,8 +1645,9 @@ function renderLater(){
   if(!chooser)body+='<section id="later-round-panel" class="rb-round-panel"></section>';
   else{
    const mine=me===chooser;
+   const choices=mine||host?'<div class="rb-result-options">'+t.remaining.filter(n=>!t.saved.includes(n)).map(n=>'<button type="button" data-save-choice="'+esc(n)+'">'+avatar(n)+'<span>'+esc(n)+(mine&&n===me?' · Salvarme':'')+'</span></button>').join('')+'</div>':'';
    body+='<section class="rb-stage rb-gold"><div class="rb-eyebrow">'+(last?'ÚLTIMA PLAZA':'GANADOR DE LA RONDA')+'</div>'+rbRoster([chooser])+'<h2>'+(mine?(last?'Elige al sexto clasificado':'¿A quién salvas?'):'Esperando la decisión de '+esc(chooser))+'</h2>'+
-    (mine?'<div class="rb-result-options">'+t.remaining.filter(n=>!t.saved.includes(n)).map(n=>'<button type="button" data-save-choice="'+esc(n)+'">'+avatar(n)+'<span>'+esc(n)+(n===me?' · Salvarme':'')+'</span></button>').join('')+'</div>':'<p>Solo '+esc(chooser)+' puede decidir con su cuenta de Discord. La siguiente fase o ronda se desbloqueará al confirmar.</p>')+'</section>';
+    (mine?choices:'<p>La siguiente ronda se desbloqueará al confirmar la salvación.</p>'+(host?'<details class="rb-details" data-admin-save><summary>Intervenir como administrador</summary><p>Elige en nombre de '+esc(chooser)+'.</p>'+choices+'</details>':''))+'</section>';
   }
  }
  if(phase==='privilege'){
@@ -1728,9 +1732,10 @@ function renderLater(){
  el.querySelectorAll('input[name="rb-pick"]').forEach(x=>x.onchange=()=>{$('later-pick').disabled=false;});bind('later-pick',()=>{const n=el.querySelector('input[name="rb-pick"]:checked')?.value;if(n)send('betaPick',{name:n});});
  bind('restore-salvation',()=>{if(confirm('¿Archivar las rondas de parejas y comenzar el FFA con todos los supervivientes?'))send('betaRecoverSalvation');});
  el.querySelectorAll('[data-save-choice]').forEach(b=>b.onclick=()=>{
-  const name=b.dataset.saveChoice;
-  if(!confirm(name===me?'¿Confirmas que te salvas?':'¿Confirmas que salvas a '+name+'?'))return;
-  if(phase==='lastSave')send('betaLastSave',{last:name});else send('betaChooseSave',{saved:name});
+  const name=b.dataset.saveChoice,manual=!!b.closest('[data-admin-save]');
+  const chooser=phase==='lastSave'?t.lastChooser:t.pendingRound?.winner;
+  if(!confirm(manual?'¿Salvar a '+name+' en nombre de '+chooser+' como administrador?':name===me?'¿Confirmas que te salvas?':'¿Confirmas que salvas a '+name+'?'))return;
+  if(phase==='lastSave')send('betaLastSave',{last:name,manual});else send('betaChooseSave',{saved:name,manual});
  });
  const ffaWins=()=>Array.from(el.querySelectorAll('.ffa-wins'),input=>Number(input.value));
  const pairSelects=[...el.querySelectorAll('.later-pair')];function validatePairs(){const ns=pairSelects.map(x=>x.value),valid=ns.length===new Set(ns).size;$('later-pairs').disabled=!valid;$('rb-pair-error').classList.toggle('hide',valid);return valid;}pairSelects.forEach(x=>x.onchange=validatePairs);if(pairSelects.length)validatePairs();
@@ -1882,7 +1887,7 @@ function rbGuideData(page,s){
  draft2:['Segundo draft','Los nuevos capitanes eligen por turnos entre quienes quedaron disponibles, siguiendo el orden de la Asamblea.',t.protected?'El equipo protegido permanece intacto. Los otros dos se reconstruyen.':'Cuando se completen los tres equipos, comienza Supervivencia.'],
  survival:['Supervivencia','La ruleta sortea un juego y después uno de sus formatos compatibles. Los tres equipos participan con el mismo cupo, por equipos o en FFA.','Los tres equipos empiezan con '+(t.startingLives??3)+' vidas cada uno. El ganador conserva sus vidas y cada rival que pierde descuenta una.','El equipo que llega a cero queda fuera. Si dos llegan a cero a la vez, juegan Muerte Súbita. Los supervivientes pasan al FFA de Salvación.'],
  survivalTie:['Muerte Súbita','Los dos equipos que se quedaron sin vidas juegan un desempate. El ganador recupera una vida y avanza. El perdedor queda eliminado.'],
- salvation:['FFA de Salvación','El organizador registra al ganador. Cuando hay plazas en juego, solo el ganador puede elegir a quién salvar con su cuenta de Discord.',t.short?'Todos juegan las cinco partidas. Las victorias también sirven para desempatar en Alianzas.':'Todos juegan las cuatro partidas, incluso quienes ya están a salvo.',t.short&&t.remaining?.length===6?'Los seis pasan a formar parejas.':'Cada ganador salva a una persona sin plaza. Puede elegirse a sí mismo. Si ya está a salvo, elige a otra persona.',t.short?(t.remaining?.length===6?'':'Quien más gane elige la sexta plaza. Si hay empate, se sortea entre los líderes.'):'Los cuatro salvados pasan al Top 4.'],
+ salvation:['FFA de Salvación','El organizador registra al ganador. Después, el ganador elige a quién salvar con su cuenta de Discord. El organizador puede intervenir si hace falta.',t.short?'Todos juegan las cinco partidas. Las victorias también sirven para desempatar en Alianzas.':'Todos juegan las cuatro partidas, incluso quienes ya están a salvo.',t.short&&t.remaining?.length===6?'Los seis pasan a formar parejas.':'Cada ganador salva a una persona sin plaza. Puede elegirse a sí mismo. Si ya está a salvo, elige a otra persona.',t.short?(t.remaining?.length===6?'':'Quien más gane elige la sexta plaza. Si hay empate, se sortea entre los líderes.'):'Los cuatro salvados pasan al Top 4.'],
  lastSave:['Última salvación','Quien acumuló más victorias elige al sexto clasificado entre los jugadores sin plaza. En caso de empate se sortea quién decide.'],
  odd:['Clasificación individual','Los siete compiten por seis plazas. El último queda eliminado y los demás forman parejas.'],
  pairs:['Formación de parejas','El organizador forma parejas de dos jugadores, manualmente o por sorteo. Dos parejas avanzarán al Top 4.'],

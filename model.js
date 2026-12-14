@@ -679,9 +679,10 @@ function betaApply(s,a,role,now,rng,actor){
  }
  if(phase==='salvation'&&t.pendingRound?.winner){
   const winner=t.pendingRound.winner,names=t.remaining;
-  if(a.type!=='betaChooseSave'||!actor||actor!==winner)throw Error('Solo el ganador puede decidir la salvación.');
+  const manual=host&&a.manual===true;
+  if(a.type!=='betaChooseSave'||(!manual&&actor!==winner))throw Error('Es el turno del ganador.');
   if(!names.includes(a.saved)||t.saved.includes(a.saved))throw Error('Elige a alguien que aún no esté a salvo.');
-  betaGame(s,t,a,'salvation',names,winner,now,{saved:a.saved});
+  betaGame(s,t,a,'salvation',names,winner,now,{saved:a.saved,manual});
   t.saved.push(a.saved);
   if(!t.short&&salvationPlayed(t)===4){
    t.out=names.filter(n=>!t.saved.includes(n));t.remaining=t.saved.slice();t.finalists=t.saved.slice();
@@ -694,8 +695,10 @@ function betaApply(s,a,role,now,rng,actor){
   return;
  }
  if(phase==='lastSave'&&a.type==='betaLastSave'){
-  if(!actor||actor!==t.lastChooser)throw Error('Solo el líder designado puede elegir la última plaza.');
+  const manual=host&&a.manual===true;
+  if(!manual&&(!actor||actor!==t.lastChooser))throw Error('Es el turno del líder designado.');
   if(!t.remaining.includes(a.last)||t.saved.includes(a.last))throw Error('Selecciona al sexto clasificado.');
+  t.lastSaveManual=manual;
   t.saved.push(a.last);
   t.out=t.remaining.filter(n=>!t.saved.includes(n));
   t.remaining=t.remaining.filter(n=>t.saved.includes(n));
