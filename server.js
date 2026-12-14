@@ -66,7 +66,7 @@ if(!discordPlayers.Johnzx&&discordPlayers['Jugador #16'])discordPlayers.Johnzx=d
 function identityRole(user){if(!user)return 'viewer';if(discordAdmins.has(user.id))return 'host';if(record.state.started){const i=record.state.captains.findIndex(n=>discordPlayers[n]===user.id);if(i>=0)return String(i);}return 'viewer';}
 function bearerToken(req){return /^Bearer\s+(\S+)$/i.exec(req.headers.authorization||'')?.[1]||'';}
 function requestRole(req){const bearer=bearerToken(req);return bearer?role(bearer):identityRole(identity(req));}
-const musicKeys=new Set(["draft","groups","privilege","assembly","draft2","survival","odd","salvation","alliances","final","bo5","champion","out"]);
+const musicKeys=new Set(["lobby","fallguys","draft","groups","privilege","assembly","draft2","survival","odd","salvation","alliances","final","bo5","champion","out"]);
 const musicVersions={};
 const musicPath=id=>path.join(dir,'phase-'+id+'.mp3');
 for(const id of musicKeys)if(fs.existsSync(musicPath(id)))musicVersions[id]=fs.statSync(musicPath(id)).mtimeMs;
@@ -191,7 +191,7 @@ http.createServer(async(req,res)=>{try{
  const musicId=/^\/api\/music\/([a-z0-9]+)$/.exec(u.pathname)?.[1];
  const customMusic=musicKeys.has(musicId);
  if(customMusic&&['PUT','DELETE'].includes(req.method))return await updateMusic(req,res,musicId);
- if((req.method==='GET'||req.method==='HEAD')&&(customMusic||['/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3','/assets/elimination-soundtrack.mp3'].includes(u.pathname))){
+ if((req.method==='GET'||req.method==='HEAD')&&(customMusic||['/assets/lobby.mp3','/assets/fallguys.mp3','/assets/soundtrack.mp3','/assets/groups-soundtrack.mp3','/assets/elimination-soundtrack.mp3'].includes(u.pathname))){
   const file=customMusic?musicPath(musicId):path.join(__dirname,'assets',path.basename(u.pathname));let size;try{size=fs.statSync(file).size;if(!size)throw Error();}catch{return send(res,404,{error:'Soundtrack pendiente'});}
   let start=0,end=size-1,status=200;const headers={'Content-Type':'audio/mpeg','Accept-Ranges':'bytes'};
   if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}if(m[1]){start=Number(m[1]);if(m[2])end=Math.min(Number(m[2]),end);}else start=Math.max(0,size-Number(m[2]));if(start>=size||start>end){res.writeHead(416,{'Content-Range':'bytes */'+size});return res.end();}status=206;headers['Content-Range']=`bytes ${start}-${end}/${size}`;}
