@@ -24,7 +24,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'liars-dice',name:"Liar's Dice",size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'overthrow',name:'Overthrow (Dota 2)',size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'move-or-die',name:'Move or Die',size:1,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
- {id:'pubg',name:'PUBG',size:4,duel:[2,3,4],ffa:0,phases:['groups','survival'],review:true},
+ {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
  {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true}
 ]);
 const GAME_CATALOG=CATALOG_DEFAULTS;
@@ -78,7 +78,10 @@ function reserveRequirements(s){
   {key:'survivalTie',label:'Muerte súbita',phase:'survival',teams:2,count:live&&!t.tie.length&&count===1&&t.teams.filter(x=>x.lives===1).length<2?0:live||cfg.survival!==0?1:0}
  ].filter(x=>x.count>0);
 }
-function reserveFits(s,g,slot){if(!catalogPhase(g,slot.phase)||!gameRule(s,g.id).roulette)return false;const r=gameRule(s,g.id),unknown=activePlayers(s).filter(n=>s.controllers[n]!==true).length;const fits=(mode,n,k)=>catalogMode(g,mode,n,k)&&n*k<=r.maxPlayers&&(!r.controllerOnly||unknown===0)&&r.maxKeyboard>=Math.min(unknown,n*k)&&r.maxKeyboardPerTeam>=Math.min(unknown,k);if(slot.phase==='groups'&&slot.mode==='ffa'&&slot.teams===4)return fits('ffa',4,slot.size)||fits('multi',4,slot.size);
+function reserveFits(s,g,slot){
+ // Rescue and tie-break rounds are not regular four-team group slots.
+ if(g.id==='pubg'&&!(slot.phase==='groups'&&slot.key==='next-ffa'&&slot.teams===4||slot.phase==='salvation'&&[6,7,8].includes(slot.teams)))return false;
+ if(!catalogPhase(g,slot.phase)||!gameRule(s,g.id).roulette)return false;const r=gameRule(s,g.id),unknown=activePlayers(s).filter(n=>s.controllers[n]!==true).length;const fits=(mode,n,k)=>catalogMode(g,mode,n,k)&&n*k<=r.maxPlayers&&(!r.controllerOnly||unknown===0)&&r.maxKeyboard>=Math.min(unknown,n*k)&&r.maxKeyboardPerTeam>=Math.min(unknown,k);if(slot.phase==='groups'&&slot.mode==='ffa'&&slot.teams===4)return fits('ffa',4,slot.size)||fits('multi',4,slot.size);
  if(slot.mode)return fits(slot.mode,slot.teams,slot.size);
  if(slot.key==='survival'&&s.later?.phase==='survival')return rouletteSpecs(s.later).some(spec=>betaGameFits(s,g,spec));
  const n=slot.key==='survivalTie'?2:3;
@@ -128,6 +131,7 @@ function groupSlotModes(slot){
  return slot.mode==='ffa'&&!slot.tie&&slot.teams.length===4?['multi','ffa']:[slot.mode];
 }
 function groupSizes(s,teams,g,exceptId=null){if(!g||teams.length<2)return [];const rule=gameRule(s,g.id),cap=maxGameSize(s,teams,rule,exceptId),slot=scheduledSlot(s,exceptId);
+ if(g.id==='pubg'&&(teams.length!==4||slot?.tie||slot&&slot.mode!=='ffa'))return [];
  if(slot){
   const future=s.groups.schedule.slice(s.groups.schedule.indexOf(slot)+1);
   const quota=teams.map(i=>teamMembers(s,i).filter(n=>!s.groups.players[n]?.eliminated).reduce((sum,n)=>sum+Math.max(0,groupLives(s,n)-appearances(s,n,exceptId)),0)-future.filter(x=>x.teams.includes(i)).reduce((total,x)=>total+(balancedGroups(s)&&x.mode==='duel'?2:1),0));
@@ -257,6 +261,7 @@ function catalogSave(s,a){
  if(a.rev!==s.rev)throw Error('El catálogo cambió.');if(s.later?.pendingRound||s.groups?.rounds.some(r=>r.winner==='pending'))throw Error('Termina la ronda en curso antes de modificar el catálogo.');
  if(a.type==='catalogReserve'){if(!Number.isInteger(a.pairs)||a.pairs<0||a.pairs>12||!Number.isInteger(a.survival)||a.survival<0||a.survival>14)throw Error('Reserva inválida.');const ffa=a.survivalFFA??Math.min(a.survival,s.catalogReserve?.survivalFFA??0),duel=a.survivalDuel??Math.min(a.survival-ffa,s.catalogReserve?.survivalDuel??0),fs=a.ffaSize??s.catalogReserve?.ffaSize??2,ds=a.duelSize??s.catalogReserve?.duelSize??2;if(!Number.isInteger(ffa)||!Number.isInteger(duel)||ffa<0||duel<0||ffa+duel>a.survival||![1,2,3].includes(fs)||![1,2,3].includes(ds))throw Error('Distribución inválida.');s.catalogReserve={pairs:a.pairs,survival:a.survival,survivalFFA:ffa,survivalDuel:duel,ffaSize:fs,duelSize:ds};return;}
  const g=gameById(a.gameId,s);if(!g||g.seed)throw Error('Juego no editable.');
+ if(g.id==='pubg'&&(a.phases?.some(p=>!['groups','salvation'].includes(p))||a.duel?.length||a.multi?.some(x=>x.teams!==4)))throw Error('PUBG solo admite Grupos de cuatro equipos y Salvación de 6 a 8.');
  if(!Array.isArray(a.phases)||new Set(a.phases).size!==a.phases.length||a.phases.some(x=>!CATALOG_PHASES.includes(x))||!Array.isArray(a.duel)||a.duel.some(x=>!Number.isInteger(x)||x<1||x>4)||!Number.isInteger(a.ffa)||a.ffa<0||a.ffa>20||a.ffa===1||!Array.isArray(a.multi)||a.multi.some(x=>![3,4].includes(x.teams)||!Number.isInteger(x.size)||x.size<1||x.size>4)||typeof a.review!=='boolean'||a.reserve&&(!a.phases.includes(a.reserve)))throw Error('Modalidades o fases inválidas.');
  if(a.phases.includes('final')&&!a.duel.includes(1))throw Error('Marca 1v1 para incluir el juego en la Gran Final.');
  if(a.phases.includes('salvation')&&a.ffa<6)throw Error('El FFA de salvación requiere al menos 6 jugadores.');
@@ -288,7 +293,7 @@ function standings(s){return teamIndices(s).map(i=>{const matches=(s.groups?.rou
 function phaseFull(s){return !!s.groups?.matchTarget&&s.groups.rounds.filter(r=>!r.cancelled).length>=s.groups.matchTarget;}
 function recordElimination(s,names,now){s.groups.ceremony={id:s.rev+1,at:now,names:names.slice()};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:3,gameRules:{}};}
+function initial(){return {players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:4,gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -478,6 +483,12 @@ function upgradeState(s,now=Date.now()){
   s.catalogVersion=3;
   changed=true;
  }
+ if(s.catalogVersion<4){
+  const rule=s.catalogRules?.pubg;
+  if(rule)Object.assign(rule,{phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true,reserve:null,review:false,duel:[],ffa:16,multi:[1,2,3,4].map(size=>({teams:4,size}))});
+  s.catalogVersion=4;
+  changed=true;
+ }
  if(!Object.hasOwn(s,'seeding')){s.seeding={active:false,winners:[]};changed=true;}if(Array.isArray(s.rubrics)){const next=normalizeRubrics(s.rubrics);if(next.some((n,i)=>n!==s.rubrics[i])){s.rubrics=next;changed=true;}}if((s.championshipVersion||0)<2){
   const previousDefault=s.appearanceLimit===5||(!s.championshipVersion&&s.appearanceLimit===3);
   if(previousDefault||!Number.isInteger(s.appearanceLimit))s.appearanceLimit=4;
@@ -569,6 +580,7 @@ function drawOptions(s,t){
  const base=catalogAllocation(s,null,stage),fresh=[],used=[];
  for(const game of catalogGames(s)){
   if(!catalogPhase(game,phase)||!gameRule(s,game.id).roulette)continue;
+  if(game.id==='pubg'&&(stage!=='salvation'||![6,7,8].includes(t.remaining.length)))continue;
   const formats=specs.filter(spec=>betaGameFits(s,game,spec));
   if(!formats.length)continue;
   if(catalogUsed(s,game)){if(betaReuseAllowed(t,specs[0]))used.push({game,formats});continue;}

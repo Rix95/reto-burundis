@@ -10,7 +10,7 @@ for(const id of ['pubg','tetris-online']){
  const teams=[0,1,2,3];
  s.groups={players:Object.fromEntries(players.map(n=>[n,{eliminated:false}])),eliminatedTeams:[],rounds:[],schedule:[{mode:'duel',teams:[0,1]}],nextRoundId:1};
  const game=m.gameById(id,s);
- assert.deepEqual(m.groupSizes(s,[0,1],game),[2,3,4]);
+ assert.deepEqual(m.groupSizes(s,[0,1],game),id==='pubg'?[]:[2,3,4]);
  s.groups.schedule=[{mode:'ffa',teams}];
  assert.deepEqual(m.groupSizes(s,teams,game),[1,2,3,4]);
  const index=m.roulettePool(s).findIndex(g=>g.id===id);
@@ -20,6 +20,17 @@ for(const id of ['pubg','tetris-online']){
  const r=s.groups.rounds[0];
  assert.equal(r.size,4);
  if(id==='tetris-online')assert.equal(r.mode,'multi');
+ if(id==='pubg')continue;
  s.catalogRules[id].duel=[2];m.upgradeState(s);
  assert.deepEqual(m.gameById(id,s).duel,[2]);
+}
+for(const count of [5,6,7,8,9]){
+ const s=m.initial(),g=m.gameById('pubg',s);
+ const t=s.later={phase:'salvation',remaining:s.players.slice(0,count),history:[],short:false};
+ const allowed= count>=6&&count<=8;
+ assert.equal(m.drawOptions(s,t).some(x=>x.game.id==='pubg'),allowed);
+ assert.equal(m.reserveFits(s,g,{phase:'salvation',teams:count,mode:'ffa',size:1}),allowed);
+ for(const phase of ['survival','shortPairs','alliances','top4','final'])assert(!m.catalogPhase(g,phase));
+ s.groups={rounds:[{gameId:'pubg',title:'PUBG'}]};
+ assert(!m.drawOptions(s,t).some(x=>x.game.id==='pubg'));
 }
