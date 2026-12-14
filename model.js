@@ -667,6 +667,41 @@ function betaApply(s,a,role,now,rng,actor){
  if(a.type==='betaPrivilege'){if(phase!=='privilege'||(!host&&actor!==t.leader)||typeof a.keep!=='boolean')throw Error('Decisión reservada al vencedor.');t.protected=a.keep?t.survivors.find(x=>x.captain===t.leader):null;t.pool=t.survivors.filter(x=>x!==t.protected).flatMap(x=>x.members);t.phase='assembly';return;}
  if(a.type==='betaVote'){const from=host&&a.from?a.from:actor;if(phase!=='assembly'||!t.pool.includes(from)||!t.pool.includes(a.to)||t.votes.some(v=>v.from===from))throw Error('Voto inválido o duplicado.');t.votes.push({from,to:a.to,manual:host&&from!==actor});if(t.votes.length===t.pool.length){const counts=Object.fromEntries(t.pool.map(n=>[n,t.votes.filter(v=>v.to===n).length]));t.ranking=[...new Set(Object.values(counts))].sort((a,b)=>b-a).flatMap(v=>betaShuffle(t.pool.filter(n=>counts[n]===v),rng).map(name=>({name,votes:v})));const need=t.protected?2:3,cs=t.ranking.slice(0,need).map(x=>x.name);t.teams=t.protected?[{...t.protected,members:t.protected.members.slice()}]:[];t.teams.push(...cs.map(captain=>({captain,members:[captain]})));t.draftPool=t.pool.filter(n=>!cs.includes(n));t.order=t.draftPool.map((_,i)=>(t.protected?1:0)+i%need);t.cursor=0;t.phase='draft2';}return;}
  if(a.type==='betaPick'){const i=betaTurn(t);if(phase!=='draft2'||!t.teams[i]||(!host&&actor!==t.teams[i].captain)||!t.draftPool.includes(a.name))throw Error('Pick inválido.');t.teams[i].members.push(a.name);t.draftPool=t.draftPool.filter(n=>n!==a.name);t.cursor++;if(!t.draftPool.length)betaSurvival(t);return;}
+ if(phase==='salvation'&&a.type==='betaSave'){
+  const p=t.pendingRound;
+  if(!host||!p||p.stage!=='salvation'||p.revealAt>now||p.winner||!t.remaining.includes(a.winner)||!p.teams.includes(a.winner)||Object.hasOwn(a,'saved'))throw Error('Confirma únicamente al ganador de la ronda actual.');
+  t.ffaWins[a.winner]++;
+  if(t.short&&t.remaining.length===6){
+   betaGame(s,t,a,'salvation',t.remaining,a.winner,now,{saved:null});
+   if(salvationPlayed(t)===5)t.phase='pairs';
+  }else p.winner=a.winner;
+  return;
+ }
+ if(phase==='salvation'&&t.pendingRound?.winner){
+  const winner=t.pendingRound.winner,names=t.remaining;
+  if(a.type!=='betaChooseSave'||!actor||actor!==winner)throw Error('Solo el ganador puede decidir la salvación.');
+  if(!names.includes(a.saved)||t.saved.includes(a.saved))throw Error('Elige a alguien que aún no esté a salvo.');
+  betaGame(s,t,a,'salvation',names,winner,now,{saved:a.saved});
+  t.saved.push(a.saved);
+  if(!t.short&&salvationPlayed(t)===4){
+   t.out=names.filter(n=>!t.saved.includes(n));t.remaining=t.saved.slice();t.finalists=t.saved.slice();
+   t.finalFormat={bestOf:5,winsToAdvance:3,mode:'duel',size:1};t.phase='final';
+  }else if(t.short&&salvationPlayed(t)===5){
+   const max=Math.max(...Object.values(t.ffaWins)),leaders=names.filter(n=>t.ffaWins[n]===max);
+   t.lastChooser=leaders[chooseIndex(rng,leaders.length)];
+   t.phase='lastSave';
+  }
+  return;
+ }
+ if(phase==='lastSave'&&a.type==='betaLastSave'){
+  if(!actor||actor!==t.lastChooser)throw Error('Solo el líder designado puede elegir la última plaza.');
+  if(!t.remaining.includes(a.last)||t.saved.includes(a.last))throw Error('Selecciona al sexto clasificado.');
+  t.saved.push(a.last);
+  t.out=t.remaining.filter(n=>!t.saved.includes(n));
+  t.remaining=t.remaining.filter(n=>t.saved.includes(n));
+  t.phase='pairs';
+  return;
+ }
  if(!host)throw Error('Solo el organizador puede registrar resultados.');
  if(a.type==='betaRecoverSalvation'){
   if(!canRecoverSalvation(s))throw Error('Recuperación no disponible.');
@@ -679,42 +714,6 @@ function betaApply(s,a,role,now,rng,actor){
  if(a.type==='betaSelectGame'){betaSelectRound(s,t,a,now,rng);return;}
  if(a.type==='betaCancelGame'){if(!t.pendingRound||t.pendingRound.revealAt>now)throw Error('No hay una ronda disponible para cancelar.');t.pendingRound=null;return;}
  if(a.type==='betaSurvival'){if(phase!=='survival')throw Error('Fase incorrecta.');const tie=t.tie.length>0,ids=tie?t.tie:t.pendingRound?.teams;if(!Array.isArray(ids)||ids.length<2||ids.length>3||new Set(ids).size!==ids.length||ids.some(i=>!Number.isInteger(i)||!t.teams[i]||t.teams[i].eliminated)||!ids.includes(a.winner))throw Error('Enfrentamiento inválido.');betaGame(s,t,a,tie?'survivalTie':'survival',ids,a.winner,now);if(tie){for(const i of ids){t.teams[i].lives=i===a.winner?1:0;t.teams[i].eliminated=i!==a.winner;}t.tie=[];afterSurvival(t);return;}ids.filter(i=>i!==a.winner).forEach(i=>t.teams[i].lives--);const zero=ids.filter(i=>t.teams[i].lives===0);if(zero.length===2)t.tie=zero;else if(zero.length===1){t.teams[zero[0]].eliminated=true;afterSurvival(t);}return;}
- if(a.type==='betaSave'&&phase==='salvation'){
-  const names=t.remaining,round=salvationPlayed(t)+1;
-  if(!names.includes(a.winner))throw Error('Selecciona al ganador.');
-  const choices=names.filter(n=>!t.saved.includes(n));
-  if((!t.short||names.length>6)&&!choices.includes(a.saved))throw Error('Elige a alguien que aún no esté a salvo.');
-  const wins={...t.ffaWins,[a.winner]:t.ffaWins[a.winner]+1};
-  const leaders=names.filter(n=>wins[n]===Math.max(...Object.values(wins)));
-  betaGame(s,t,a,'salvation',names,a.winner,now,{saved:!t.short||names.length>6?a.saved:null});
-  t.ffaWins=wins;
-  if(!t.short){
-   t.saved.push(a.saved);
-   if(round===4){
-    t.out=names.filter(n=>!t.saved.includes(n));t.remaining=t.saved.slice();t.finalists=t.saved.slice();
-    t.finalFormat={bestOf:5,winsToAdvance:3,mode:'duel',size:1};t.phase='final';
-   }
-   return;
-  }
-  if(names.length>6)t.saved.push(a.saved);
-  if(round===5){
-   if(names.length>6){
-    t.lastChooser=leaders[chooseIndex(rng,leaders.length)];
-    t.phase='lastSave';
-    return;
-   }
-   t.phase='pairs';
-  }
-  return;
- }
- if(a.type==='betaLastSave'&&phase==='lastSave'){
-  if(!t.remaining.includes(a.last)||t.saved.includes(a.last))throw Error('Selecciona al sexto clasificado.');
-  t.saved.push(a.last);
-  t.out=t.remaining.filter(n=>!t.saved.includes(n));
-  t.remaining=t.remaining.filter(n=>t.saved.includes(n));
-  t.phase='pairs';
-  return;
- }
  if(a.type==='betaOdd'){if(phase!=='odd'||!t.remaining.includes(a.loser))throw Error('Eliminación inválida.');betaGame(s,t,a,'odd',t.remaining,a.loser,now,{eliminated:a.loser});t.remaining=t.remaining.filter(n=>n!==a.loser);t.phase='pairs';return;}
  if(a.type==='betaPairs'){if(phase!=='pairs')throw Error('Fase incorrecta.');const p=a.random===true?(()=>{const n=betaShuffle(t.remaining,rng);return Array.from({length:n.length/2},(_,i)=>n.slice(i*2,i*2+2));})():a.pairs;if(!Array.isArray(p)||p.length!==t.remaining.length/2||p.some(x=>!Array.isArray(x)||x.length!==2)||new Set(p.flat()).size!==t.remaining.length||p.flat().some(n=>!t.remaining.includes(n)))throw Error('Cada jugador debe estar en exactamente una pareja.');if(p.length===3){
   const wins=t.short?t.remaining.map(n=>t.ffaWins[n]):a.ffaWins??t.remaining.map(()=>0);
@@ -792,7 +791,7 @@ function betaPresentation(s,a,before,now){
   }
  }
  if(sides.length)t.presentation={id:s.rev+1,at,scenes:sides};
- else if(a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
+ else if(a.type==='betaSave'||a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
 }
 function betaPresentationFrame(p,now){if(!p||!Array.isArray(p.scenes)||now<p.at)return null;let start=p.at;for(let i=0;i<p.scenes.length;i++){const scene=p.scenes[i],end=start+scene.ms;if(now<end)return {scene,index:i,start,end,key:p.id+':'+p.at+':'+i};start=end;}return null;}
 

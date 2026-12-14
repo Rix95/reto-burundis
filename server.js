@@ -208,7 +208,7 @@ http.createServer(async(req,res)=>{try{
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   const user=identity(req),actor=user?record.state.players.find(n=>discordPlayers[n]===user.id)||(a.type==='betaFinalVote'?'community-'+crypto.createHash('sha256').update(user.id).digest('hex'):null):null;
-  const participantAction=['betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick'].includes(a.type)&&!!actor;
+  const participantAction=['betaChooseSave','betaLastSave','betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick'].includes(a.type)&&!!actor;
   if(who==='viewer'&&!participantAction)return send(res,403,{error:'Acceso de solo lectura.'});
   if(who!=='host'&&!['pick','groupLineup'].includes(a.type)&&!participantAction)return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});
