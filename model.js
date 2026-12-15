@@ -516,6 +516,7 @@ function upgradeState(s,now=Date.now()){
  }if(s.groups&&!Array.isArray(s.groups.eliminatedTeams)){Object.assign(s.groups,{eliminatedTeams:[],matchTarget:null,ceremony:null,firstPhaseClosed:false});changed=true;}if(![2,3,4].includes(s.teamCount)){s.teamCount=s.started?2:4;if(!s.started)s.captains=Array(4).fill('');changed=true;}if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=4;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,teamIndices(s).map(()=>RESERVE_MS),true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}if(upgradeGroupDays(s))changed=true;
  const t=s.later;
+ if(t?.phase==='assembly'&&!Number.isFinite(t.assemblyDeadline)){t.assemblyDeadline=now+ASSEMBLY_MS;changed=true;}
  if(t&&!t.short&&activePlayers(s).length>10&&['odd','pairs'].includes(t.phase)&&!t.pendingRound&&!t.pairs?.length&&t.remaining?.length>=6&&t.remaining.length<=8&&new Set(t.remaining).size===t.remaining.length&&t.history.some(r=>r.stage==='survival')&&!t.history.some(r=>['alliances','salvation','odd'].includes(r.stage))){
   startIndividualSalvation(t,t.remaining);changed=true;
  }
@@ -684,6 +685,22 @@ function applyFinal(s,a,host,actor,rng,now){
  t.finale=f;
 }
 
+const ASSEMBLY_MS=300000;
+function closeAssembly(t,now,rng){
+ const counts=Object.fromEntries(t.pool.map(n=>[n,t.votes.filter(v=>v.to===n).length]));
+ t.nullVotes=t.pool.filter(n=>!t.votes.some(v=>v.from===n));t.assemblyClosedAt=now;
+ t.ranking=[...new Set(Object.values(counts))].sort((a,b)=>b-a).flatMap(v=>betaShuffle(t.pool.filter(n=>counts[n]===v),rng).map(name=>({name,votes:v})));
+ const need=t.protected?2:3,cs=t.ranking.slice(0,need).map(x=>x.name);
+ t.teams=t.protected?[{...t.protected,members:t.protected.members.slice()}]:[];
+ t.teams.push(...cs.map(captain=>({captain,members:[captain]})));
+ t.draftPool=t.pool.filter(n=>!cs.includes(n));t.order=t.draftPool.map((_,i)=>(t.protected?1:0)+i%need);t.cursor=0;t.phase='draft2';
+}
+function expireAssembly(s,now=Date.now(),rng){
+ const t=s.later;if(t?.phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now<t.assemblyDeadline)return false;
+ const before=betaPresentationBefore(t);closeAssembly(t,now,rng);betaPresentation(s,{type:'betaAssemblyTimeout'},before,now);s.rev++;return true;
+}
+function transitionUntil(t){const p=t?.presentation;return p?.transition&&Number.isFinite(p.at)&&Array.isArray(p.scenes)?p.at+p.scenes.reduce((sum,x)=>sum+x.ms,0):0;}
+
 function betaApply(s,a,role,now,rng,actor){
  if(a.rev!==s.rev)throw Error('Estado desactualizado.');const host=role==='host';
  if(a.type==='betaStart'){if(!host||!betaCanStart(s))throw Error('Primero elimina un equipo de la fase de grupos.');const rows=standings(s).filter(x=>!x.eliminated),top=rows.filter(x=>x.points===rows[0].points),leader=s.captains[top[chooseIndex(rng,top.length)].team],survivors=activeTeams(s).map(i=>({captain:s.captains[i],members:teamMembers(s,i).filter(n=>!s.groups.players[n]?.eliminated)}));if(activePlayers(s).length>10&&survivors.flatMap(x=>x.members).length===8){
@@ -695,10 +712,10 @@ function betaApply(s,a,role,now,rng,actor){
   s.later={short:true,phase:'salvation',leader,survivors,teams:[],history:[],remaining,pairs:[],finalists:[],saved:[],ffaWins:Object.fromEntries(remaining.map(n=>[n,0]))};
   return;
  }if(survivors.some(x=>x.members.length<3||x.members.length>4||!x.members.includes(x.captain)))throw Error('Se requieren tres equipos completos de 3–4 integrantes.');s.later={phase:'privilege',leader,topTie:top.length>1,survivors,protected:null,pool:[],votes:[],ranking:[],teams:[],history:[],remaining:[],pairs:[],finalists:[]};return;}
- const t=s.later;if(!t)throw Error('Activa las fases nuevas.');const phase=t.phase;
+ const t=s.later;if(!t)throw Error('Activa las fases nuevas.');if(transitionUntil(t)>now)throw Error('Espera a que termine la ceremonia de eliminación o que el organizador la omita.');const phase=t.phase;
  if(phase==='final'&&a.type.startsWith('betaFinal'))return applyFinal(s,a,host,actor,rng,now);
- if(a.type==='betaPrivilege'){if(phase!=='privilege'||(!host&&actor!==t.leader)||typeof a.keep!=='boolean')throw Error('Decisión reservada al vencedor.');t.protected=a.keep?t.survivors.find(x=>x.captain===t.leader):null;t.pool=t.survivors.filter(x=>x!==t.protected).flatMap(x=>x.members);t.phase='assembly';return;}
- if(a.type==='betaVote'){const from=host&&a.from?a.from:actor;if(phase!=='assembly'||!t.pool.includes(from)||!t.pool.includes(a.to)||t.votes.some(v=>v.from===from))throw Error('Voto inválido o duplicado.');t.votes.push({from,to:a.to,manual:host&&from!==actor});if(t.votes.length===t.pool.length){const counts=Object.fromEntries(t.pool.map(n=>[n,t.votes.filter(v=>v.to===n).length]));t.ranking=[...new Set(Object.values(counts))].sort((a,b)=>b-a).flatMap(v=>betaShuffle(t.pool.filter(n=>counts[n]===v),rng).map(name=>({name,votes:v})));const need=t.protected?2:3,cs=t.ranking.slice(0,need).map(x=>x.name);t.teams=t.protected?[{...t.protected,members:t.protected.members.slice()}]:[];t.teams.push(...cs.map(captain=>({captain,members:[captain]})));t.draftPool=t.pool.filter(n=>!cs.includes(n));t.order=t.draftPool.map((_,i)=>(t.protected?1:0)+i%need);t.cursor=0;t.phase='draft2';}return;}
+ if(a.type==='betaPrivilege'){if(phase!=='privilege'||(!host&&actor!==t.leader)||typeof a.keep!=='boolean')throw Error('Decisión reservada al vencedor.');t.protected=a.keep?t.survivors.find(x=>x.captain===t.leader):null;t.pool=t.survivors.filter(x=>x!==t.protected).flatMap(x=>x.members);t.phase='assembly';t.assemblyDeadline=now+ASSEMBLY_MS;return;}
+ if(a.type==='betaVote'){const from=host&&a.from?a.from:actor;if(phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now>=t.assemblyDeadline||!t.pool.includes(from)||!t.pool.includes(a.to)||t.votes.some(v=>v.from===from))throw Error('Voto inválido, duplicado o fuera de tiempo.');t.votes.push({from,to:a.to,manual:host&&from!==actor});if(t.votes.length===t.pool.length)closeAssembly(t,now,rng);return;}
  if(a.type==='betaPick'){const i=betaTurn(t);if(phase!=='draft2'||!t.teams[i]||(!host&&actor!==t.teams[i].captain)||!t.draftPool.includes(a.name))throw Error('Pick inválido.');t.teams[i].members.push(a.name);t.draftPool=t.draftPool.filter(n=>n!==a.name);t.cursor++;if(!t.draftPool.length)betaSurvival(t);return;}
  if(phase==='salvation'&&a.type==='betaSave'){
   const p=t.pendingRound;
@@ -782,9 +799,10 @@ function betaPresentation(s,a,before,now){
  else if(a.type==='betaStart'&&t.short)scene('match','FFA de Salvación','Cinco partidas · Tres parejas',t.remaining.map(player));
  else if(a.type==='betaStart'){const x=t.survivors.find(x=>x.captain===t.leader),id=captainIdentity(x.captain,t.survivors.indexOf(x));scene('privilege','El Privilegio del Vencedor',id.name,[{name:id.name,captain:x.captain,color:id.color,members:x.members.slice()}]);}
  if(a.type==='betaPrivilege')scene('assembly','La Asamblea Burundis',t.protected?'Dos nuevos capitanes':'Tres nuevos capitanes',[],4200);
- if(a.type==='betaVote'&&t.phase==='draft2'){const n=t.protected?2:3;scene('captains','Nuevos capitanes','Resultados de la Asamblea',t.ranking.slice(0,n).map(x=>({...player(x.name),captain:x.name,detail:x.votes+' votos'})),6800);}
+ if(['betaVote','betaAssemblyTimeout'].includes(a.type)&&t.phase==='draft2'){const n=t.protected?2:3;scene('captains','Nuevos capitanes','Resultados de la Asamblea · '+(t.nullVotes?.length||0)+' votos nulos',t.ranking.slice(0,n).map(x=>({...player(x.name),captain:x.name,detail:x.votes+' votos'})),6800);}
  if(a.type==='betaPick'&&t.phase==='survival')scene('teams','Supervivencia Burundis','Tres vidas por equipo',t.teams.map((_,i)=>({...team(i),detail:'♥ ♥ ♥'})),6500);
- if(a.type==='betaLastSave')scene('out','Fin de la participación','FFA de Salvación',t.out.map(player),6500);
+ if(a.type==='betaLastSave'&&t.out.length)scene('out','Fin de la participación','FFA de Salvación',t.out.map(player),6500);
+ if(a.type==='betaLastSave')scene('pairs','Siguiente fase','Formación de parejas',t.remaining.map(player),5000);
  if(a.type==='betaPairs')scene('pairs','Alianzas Burundis',t.pairs.length===4?'Doble eliminación':'Dos victorias · Muerte súbita',t.pairs.map((_,i)=>pair(i)),6500);
  if(a.type==='betaSelectGame'&&t.pendingRound){const p=t.pendingRound;at=p.candidates?.length?p.revealAt+4200:now;scene('match',p.game,p.format,p.teams.map(i=>typeof i==='string'?player(i):p.stage==='alliances'?pair(i):{...team(i),detail:p.size+' representantes · Plantilla'}),5000);}
  if(before&&t.history.length>before.history){
@@ -811,7 +829,8 @@ function betaPresentation(s,a,before,now){
   }
   if(t.phase==='salvation'&&before.phase==='survival')scene('match','FFA de Salvación','Cuatro partidas · Cuatro plazas',t.remaining.map(player));
   if(r.stage==='salvation'&&!t.short&&t.phase==='final')scene('out','Fin de la participación','FFA de Salvación',t.out.map(player),6500);
-  if(t.phase==='final')scene('final','Top 4 individual','Tres juegos por dos plazas',t.finalists.map(player),6500);
+  if(t.phase==='final'&&before.phase!=='final')scene('final','Top 4 individual','Tres juegos por dos plazas',t.finalists.map(player),6500);
+  if(r.stage==='odd'&&t.phase==='pairs')scene('pairs','Siguiente fase','Formación de parejas',t.remaining.map(player),5000);
  }
  if(t.phase==='final'&&t.finale){
   const f=t.finale,{table,tied,scores}=finalTable(t,f);
@@ -839,7 +858,17 @@ function betaPresentation(s,a,before,now){
    scene('champion','Campeón del Reto Burundis',f.champion+' · 3 a '+f.wins.filter(n=>n===second).length,[{...player(f.champion),detail:'Clasificación Top 4: '+scores.get(f.champion)+' pts · 3 victorias BO5'}],12000);
   }
  }
- if(sides.length)t.presentation={id:s.rev+1,at,scenes:sides};
+ if(sides.length){
+  const transition=sides.some(x=>x.kind==='out');
+  const scenes=sides.flatMap(x=>{
+   if(x.kind!=='out')return [x];
+   const members=[...new Set(x.groups.flatMap(g=>g.members))];
+   if(!members.length)return [];
+   if(members.length===1)return [{...x,ms:Math.max(6500,x.ms),subtitle:x.subtitle+' · Fin de su participación'}];
+   return [{...x,title:'Ceremonia de eliminación',subtitle:x.title+' · '+members.length+' participantes',ms:4000},...members.map(n=>({kind:'out',title:n,subtitle:'Fin de su participación · '+(BETA_PHASES[before?.phase]||'Reto Burundis'),groups:[player(n)],ms:5000}))];
+  });
+  t.presentation={id:s.rev+1,at,scenes,transition};
+ }
  else if(a.type==='betaSave'||a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
 }
 function betaPresentationFrame(p,now){if(!p||!Array.isArray(p.scenes)||now<p.at)return null;let start=p.at;for(let i=0;i<p.scenes.length;i++){const scene=p.scenes[i],end=start+scene.ms;if(now<end)return {scene,index:i,start,end,key:p.id+':'+p.at+':'+i};start=end;}return null;}
@@ -1014,4 +1043,4 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={currentDay,canOpenGroupRound,groupLives,balancedGroups,betaPresentationFrame,drawOptions,planTournament,reserveRequirements,reserveFits,CATALOG_PHASES,catalogGames,catalogUsed,catalogPhase,catalogMode,catalogAllocation,catalogProtected,groupSizes,pubgSquadCaps,groupMode,BETA_GAMES,betaRoundSpec,betaGamePool,BETA_PHASES,betaCanStart,betaMatch,betaTurn,SEED_CELEBRATION_MS,seedingCelebrating,seedingWinners,seedingComplete,seedingEligible,LINEUP_MS,lineupOpen,lineupPending,lineupBusy,expireLineups,activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={currentDay,canOpenGroupRound,groupLives,balancedGroups,betaPresentationFrame,transitionUntil,expireAssembly,ASSEMBLY_MS,drawOptions,planTournament,reserveRequirements,reserveFits,CATALOG_PHASES,catalogGames,catalogUsed,catalogPhase,catalogMode,catalogAllocation,catalogProtected,groupSizes,pubgSquadCaps,groupMode,BETA_GAMES,betaRoundSpec,betaGamePool,BETA_PHASES,betaCanStart,betaMatch,betaTurn,SEED_CELEBRATION_MS,seedingCelebrating,seedingWinners,seedingComplete,seedingEligible,LINEUP_MS,lineupOpen,lineupPending,lineupBusy,expireLineups,activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
