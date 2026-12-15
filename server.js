@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
+const {initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,expireAssembly,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const individualTeamLogos=new Set(Object.keys(TEAM_IDENTITIES).map(name=>name.replace(/\s+/g,'-')+'.webp'));
@@ -151,8 +151,9 @@ function advanceExpiredPick(now=Date.now()){
  persist(next);announceAction(before,record.state,{type:'pick'});return true;
 }
 function advanceExpiredLineups(now=Date.now()){if(!record.state.groups?.rounds.some(r=>r.winner==='pending'&&!r.locked&&!r.lineupResolved&&Number.isFinite(r.lineupDeadline)&&now>=r.lineupDeadline))return false;const next=structuredClone(record);if(!expireLineups(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
+function advanceExpiredAssembly(now=Date.now()){const t=record.state.later;if(t?.phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now<t.assemblyDeadline)return false;const next=structuredClone(record);if(!expireAssembly(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
 let lastClockError=0;
-const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
+const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
 draftTicker.unref();
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
@@ -198,13 +199,13 @@ http.createServer(async(req,res)=>{try{
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
- advanceExpiredPick();advanceExpiredLineups();
+ advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();
  const who=requestRole(req);
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
   if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   const a=await read(req); // Recheck credentials and deadline after awaiting the request body.
-  const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);
+  const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);advanceExpiredAssembly(now);
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   const user=identity(req),actor=user?record.state.players.find(n=>discordPlayers[n]===user.id)||(a.type==='betaFinalVote'?'community-'+crypto.createHash('sha256').update(user.id).digest('hex'):null):null;
