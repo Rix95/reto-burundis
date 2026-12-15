@@ -719,7 +719,7 @@ function betaApply(s,a,role,now,rng,actor){
   s.later={short:true,phase:'salvation',leader,survivors,teams:[],history:[],remaining,pairs:[],finalists:[],saved:[],ffaWins:Object.fromEntries(remaining.map(n=>[n,0]))};
   return;
  }if(survivors.some(x=>x.members.length<3||x.members.length>4||!x.members.includes(x.captain)))throw Error('Se requieren tres equipos completos de 3–4 integrantes.');s.later={phase:'privilege',leader,topTie:top.length>1,survivors,protected:null,pool:[],votes:[],ranking:[],teams:[],history:[],remaining:[],pairs:[],finalists:[]};return;}
- const t=s.later;if(!t)throw Error('Activa las fases nuevas.');if(transitionStatus(t,now))throw Error('El organizador debe completar la ceremonia y confirmar la siguiente fase.');const phase=t.phase;
+ const t=s.later;if(!t)throw Error('Activa las fases nuevas.');if(transitionStatus(t,now))throw Error(t.presentation?.bo5?'Espera la cinemática de la Gran Final y confirma continuar.':'El organizador debe completar la ceremonia y confirmar la siguiente fase.');const phase=t.phase;
  if(phase==='final'&&a.type.startsWith('betaFinal'))return applyFinal(s,a,host,actor,rng,now);
  if(a.type==='betaPrivilege'){if(phase!=='privilege'||(!host&&actor!==t.leader)||typeof a.keep!=='boolean')throw Error('Decisión reservada al vencedor.');t.protected=a.keep?t.survivors.find(x=>x.captain===t.leader):null;t.pool=t.survivors.filter(x=>x!==t.protected).flatMap(x=>x.members);t.phase='assembly';t.assemblyDeadline=now+ASSEMBLY_MS;return;}
  if(a.type==='betaVote'){const from=host&&a.from?a.from:actor;if(phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now>=t.assemblyDeadline||!t.pool.includes(from)||!t.pool.includes(a.to)||t.votes.some(v=>v.from===from))throw Error('Voto inválido, duplicado o fuera de tiempo.');t.votes.push({from,to:a.to,manual:host&&from!==actor});if(t.votes.length===t.pool.length)closeAssembly(t,now,rng);return;}
@@ -867,7 +867,9 @@ function betaPresentation(s,a,before,now){
   }
  }
  if(sides.length){
-  const transition=sides.some(x=>x.kind==='out');
+  const elimination=sides.some(x=>x.kind==='out');
+  const bo5=!elimination&&['betaFinalStart','betaFinalWin'].includes(a.type);
+  const transition=elimination||bo5;
   const scenes=sides.flatMap(x=>{
    if(x.kind!=='out')return [x];
    const members=[...new Set(x.groups.flatMap(g=>g.members))];
@@ -875,7 +877,7 @@ function betaPresentation(s,a,before,now){
    if(members.length===1)return [{...x,ms:Math.max(6500,x.ms),subtitle:x.subtitle+' · Fin de su participación'}];
    return [{...x,title:'Ceremonia de eliminación',subtitle:x.title+' · '+members.length+' participantes',ms:4000},...members.map(n=>({kind:'out',title:n,subtitle:'Fin de su participación · '+(BETA_PHASES[before?.phase]||'Reto Burundis'),groups:[player(n)],ms:5000}))];
   });
-  t.presentation={id:s.rev+1,at:transition?null:at,scenes,transition,...(transition?{manual:true,fromPhase:before?.phase||null}: {})};
+  t.presentation={id:s.rev+1,at:elimination?null:at,scenes,transition,...(transition?{manual:true,fromPhase:before?.phase||null}: {}),...(bo5?{bo5:true}: {})};
  }
  else if(a.type==='betaSave'||a.type==='betaCancelGame'||a.type==='betaPick'||a.type==='betaVote')t.presentation=null;
 }
@@ -895,7 +897,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
   if(a.type==='betaCinemaStart'){if(status!=='waiting')throw Error('La ceremonia ya comenzó.');t.presentation={...p,id:s.rev+1,at:now};}
   else if(a.type==='betaCinemaContinue'){if(status!=='ready')throw Error('Primero termina la ceremonia.');t.presentation={...p,released:true};}
   else if(a.type==='betaCinemaSkip'){t.presentation={...p,id:s.rev+1,at:now-duration};}
-  else {t.presentation={...p,id:s.rev+1,at:now};}
+  else {t.presentation={...p,id:s.rev+1,at:now,...(p.transition?{released:false}: {})};}
   s.rev++;return s;
  }
  if(a.type.startsWith('beta')){const before=betaPresentationBefore(s.later);betaApply(s,a,role,now,randomIndex,actor);betaPresentation(s,a,before,now);s.rev++;return s;}
