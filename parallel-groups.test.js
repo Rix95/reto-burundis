@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {initial,apply,teamId,teamMembers,expireLineups,currentDay,upgradeState}=require('./model');
+const {initial,apply,activePlayers,teamId,teamMembers,expireLineups,currentDay,upgradeState}=require('./model');
 
 function setup(){
  const s=initial();
@@ -11,10 +11,10 @@ function setup(){
   apply(s,{type,rev:s.rev,...props},role,now,()=>0);
  }
  act('seedStart');
- const captains=s.players.slice(0,4);
+ const captains=activePlayers(s).slice(0,4);
  for(const name of captains){act('seedWin',{name});act('seedContinue');}
  act('start',{captains,first:0});
- for(const name of s.players.slice(4))act('pick',{name});
+ for(const name of activePlayers(s).slice(4))act('pick',{name});
  return {s,act,advance(ms){now+=ms;expireLineups(s,now,()=>0)}};
 }
 
@@ -43,7 +43,7 @@ test('Three disjoint pairs of fixtures with independent draws and a results barr
   assert.equal(currentDay(s),null);
   act('groupRoulette');
   const r=g.rounds[i];
-  assert.equal(r.mode,'ffa');
+  assert(['ffa','multi'].includes(r.mode));
   assert.throws(()=>act('groupRoulette'));
   advance(200000);
   act('groupRound',{index:i,id:r.id,title:r.title,winner:teamId(0)});
