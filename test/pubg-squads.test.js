@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const m=require('../model');
+function setup(){const s=m.initial(),players=m.activePlayers(s);s.started=true;s.captains=players.slice(0,4);s.picks=players.slice(4).map((name,i)=>({name,team:i%4}));s.lifeMode='fixed';s.appearanceLimit=4;s.groups={players:Object.fromEntries(players.map(n=>[n,{eliminated:false}])),rounds:[],eliminatedTeams:[],nextRoundId:1,schedule:[{mode:'ffa',teams:[0,1,2,3]}],matchTarget:1};return s;}
+const teams=[0,1,2,3];
+const s=setup(),g=m.gameById('pubg',s);
+assert.deepEqual(m.groupSizes(s,teams,g),[1,2,3,4]);
+for(const n of m.teamMembers(s,0).slice(2))s.groups.players[n].eliminated=true;
+assert.deepEqual(m.pubgSquadCaps(s,teams,m.gameRule(s,'pubg')),[2,4,4,4]);
+assert.deepEqual(m.groupSizes(s,teams,g),[1,2,3,4]);
+const index=m.roulettePool(s).findIndex(g=>g.id==='pubg');assert(index>=0);
+m.apply(s,{type:'groupRoulette',rev:s.rev},'host',100,()=>index);
+const r=s.groups.rounds[0];assert.equal(r.size,4);assert.equal(r.mode,'multi');
+const now=100+m.ROULETTE_MS+1;
+r.size=2;
+m.apply(s,{type:'groupRound',rev:s.rev,index:0,id:r.id,title:r.title,winner:'pending',size:4},'host',now,()=>0);
+assert.equal(r.size,4);assert.equal(r.mode,'multi');
+assert.throws(()=>m.apply(s,{type:'groupLineup',rev:s.rev,id:r.id,team:0,names:m.teamMembers(s,0)},'host',now,()=>0));
+m.apply(s,{type:'groupLineup',rev:s.rev,id:r.id,team:1,names:m.teamMembers(s,1)},'host',now,()=>0);
+assert.equal(r.lineups[1].length,4);
+m.expireLineups(s,r.lineupDeadline+1,()=>0);assert(r.locked);assert.deepEqual(r.lineups.map(x=>x.length),[2,4,4,4]);
+const f=setup();f.appearanceLimit=1;f.groups.schedule.push({mode:'ffa',teams});assert.deepEqual(m.pubgSquadCaps(f,teams,m.gameRule(f,'pubg')),[3,3,3,3]);assert.deepEqual(m.groupSizes(f,[0,1],m.gameById('pubg',f)),[]);
