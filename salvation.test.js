@@ -3,7 +3,7 @@ const {initial,apply,upgradeState,drawOptions,ROULETTE_MS,transitionUntil,transi
 function fixture(n){
  const s=initial();s.started=true;
  const names=s.players.slice(0,n);
- s.customCatalog=Array.from({length:7},(_,i)=>({id:'ffa-'+i,name:'FFA '+i,ffa:8,duel:[],multi:[],size:1,phases:['salvation','top4'],explicitPhases:true}));
+ s.customCatalog=Array.from({length:8},(_,i)=>({id:'ffa-'+i,name:'FFA '+i,ffa:8,duel:[],multi:[],size:1,phases:['salvation','top4'],explicitPhases:true}));
  s.later={phase:'survival',history:[],teams:[names.slice(0,Math.ceil(n/2)),names.slice(Math.ceil(n/2)),s.players.slice(n,n+4)].map((members,i)=>({members,captain:members[0],lives:i===2?1:3})),tie:[],remaining:[],pairs:[],finalists:[],pendingRound:{stage:'survival',teams:[0,1,2],revealAt:0,game:'Survival',size:1}};
  return s;
 }
@@ -23,8 +23,8 @@ for(const n of [6,7,8])test('Long tournament retains all '+n+' survivors until t
   send(s,'betaSave',{winner:names[0]});send(s,'betaChooseSave',{saved:names[i]},'viewer',names[0]);
  }
  assert.equal(t.phase,'final');assert.deepEqual(t.finalists,names.slice(0,4));assert.deepEqual(t.out,names.slice(4));
- for(let i=4;i<7;i++){draw(s,'ffa-'+i);send(s,'betaFinalRank',{id:'ffa-'+i,order:t.finalists});}
- assert.equal(t.finale.rounds.length,3);
+ for(let i=4;i<8;i++){draw(s,'ffa-'+i);send(s,'betaFinalRank',{id:'ffa-'+i,order:t.finalists});}
+ assert.equal(t.finale.rounds.length,4);
 });
 test('An untouched legacy pair screen is migrated only once',()=>{
  const s=fixture(8),t=s.later;
