@@ -835,6 +835,7 @@ function betaPresentation(s,a,before,now){
  }
  if(t.phase==='final'&&t.finale){
   const f=t.finale,{table,tied,scores}=finalTable(t,f);
+  if(a.type==='betaFinalRank'){const r=[...f.rounds,...f.ties].find(x=>x.id===a.id);if(r)scene('rank','Resultados del Top 4',r.name,r.order.map((n,i)=>({...player(n),detail:(i+1)+'.º lugar · '+scores.get(n)+' pts acumulados'})),5500);}
   if(a.type==='betaFinalRank'&&f.rounds.length>=TOP_FOUR_ROUNDS&&!tied){
    const shared=scores.get(table[2])===scores.get(table[3])&&!f.ties.some(r=>r.order.includes(table[2])&&r.order.includes(table[3]));
    for(const i of [3,2])scene('out',table[i],shared?'Top 4 · Empate en puntos':(i+1)+'.º lugar · Top 4',[player(table[i])],5500);
