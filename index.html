@@ -1666,7 +1666,7 @@ function playFallen(c,replay=false){
  $('fallen-volume').oninput=e=>{fallenVolume=Number(e.target.value);audio.volume=fallenVolume/100;$('fallen-value').textContent=fallenVolume+'%';saveFallenPrefs();};
  $('fallen-sound').onclick=()=>{if(!audio.paused){fallenMuted=true;audio.pause();}else{fallenMuted=false;start();}saveFallenPrefs();paintAudio();};$('fallen-close').onclick=close;if($('fallen-skip-all'))$('fallen-skip-all').onclick=async()=>{if(confirm('¿Omitir ceremonia para todos?')&&await act({type:'groupCinemaSkip',rev:state.rev}))close();};paintAudio();
  function frame(){if(closed)return;const now=serverNow();if(!replay){i=Math.max(0,Math.floor((now-c.at)/6500));if(i>c.names.length){close();return;}}const n=c.names[i];$('fallen-content').innerHTML='<div id="fallen-frame">'+(n?avatar(n):c.names.map(avatar).join(''))+'</div><h1>'+esc(n||'FIN DE LA CEREMONIA')+'</h1><p class="muted">'+(n?'ELIMINADO DEL TORNEO · '+(i+1)+' / '+c.names.length:'Hasta la próxima competencia')+'</p>';const delay=replay?6500:Math.max(20,c.at+(i+1)*6500-now);if(i<c.names.length){i++;ceremonyTimer=setTimeout(frame,delay);}else ceremonyTimer=setTimeout(close,delay);}
- dlg.showModal();frame();start();
+ dlg.showModal();frame();if(rbMusicWanted&&!regular.muted)start();else if($('fallen-sound'))$('fallen-sound').textContent='Reproducir música';
 }
 function syncFallen(){if(state.later)return;const c=state.groups?.ceremony;if(c?.skippedAt){activeFallenClose?.();return;}if(c&&!$('welcome').open&&!clashRunning&&groupCeremonyUntil(state)>serverNow()&&serverNow()>=c.at)playFallen(c);}
 
@@ -1812,7 +1812,7 @@ function rbMatch(t,ids,mode,size,game){
 function rbPhaseStrip(t){const order=t.short?[[ 'salvation','FFA de Salvación'],['pairs','Alianzas'],['final','Top 4 y BO5']]:[['privilege','Privilegio'],['assembly','Asamblea'],['draft2','Segundo draft'],['survival','Supervivencia'],['salvation','FFA de Salvación'],['final','Top 4 y BO5']],phase=t.phase==='lastSave'?'salvation':['odd','alliances'].includes(t.phase)?'pairs':t.phase,at=order.findIndex(x=>x[0]===phase);
  return '<div class="rb-phase-strip" style="--rb-step-count:'+order.length+'" aria-label="Progreso del torneo">'+order.map(([id,label],i)=>'<div class="'+(i===at?'current':i<at?'complete':'')+'" '+(i===at?'aria-current="step"':'')+'><span>'+(i<at?'✓':i+1)+'</span><small>'+label+'</small></div>').join('')+'</div>';
 }
-function rbTeamCards(t){return '<div class="rb-team-grid">'+t.teams.map((x,i)=>{const side=rbTeam(t,i);return '<article class="rb-team-card '+(x.eliminated?'rb-eliminated':'')+'" style="--rb-color:'+esc(side.color)+'">'+side.art+'<h3>'+esc(side.name)+'</h3>'+rbRoster(x.members)+(Number.isInteger(x.lives)?'<div class="rb-life-label"><b>'+x.lives+'</b><span> / '+(t.startingLives??5)+' vidas</span></div><div class="rb-hearts" aria-label="'+x.lives+' de '+(t.startingLives??5)+' vidas">'+Array.from({length:t.startingLives??5},(_,j)=>'<span class="'+(j<x.lives?'':'lost')+'">♥</span>').join('')+'</div>':'')+(x.eliminated?'<span class="rb-status out">Eliminado</span>':t.tie?.includes(i)?'<span class="rb-status out">Desempate</span>':'')+'</article>';}).join('')+'</div>';}
+function rbTeamCards(t){return '<div class="rb-team-grid">'+t.teams.map((x,i)=>{const side=rbTeam(t,i);return '<article class="rb-team-card '+(x.eliminated?'rb-eliminated':'')+'" style="--rb-color:'+esc(side.color)+'">'+side.art+'<h3>'+esc(side.name)+'</h3>'+rbRoster(x.members)+(Number.isInteger(x.lives)?'<div class="rb-life-label"><b>'+x.lives+'</b><span> / '+(t.startingLives??3)+' vidas</span></div><div class="rb-hearts" aria-label="'+x.lives+' de '+(t.startingLives??3)+' vidas">'+Array.from({length:t.startingLives??3},(_,j)=>'<span class="'+(j<x.lives?'':'lost')+'">♥</span>').join('')+'</div>':'')+(x.eliminated?'<span class="rb-status out">Eliminado</span>':t.tie?.includes(i)?'<span class="rb-status out">Desempate</span>':'')+'</article>';}).join('')+'</div>';}
 function rbPairCards(t){const r=t.bracket,is3=t.pairs.length===3;return '<div class="rb-team-grid rb-pair-grid">'+t.pairs.map((p,i)=>{const s=rbPair(t,i),qualified=r.direct===i||(!is3&&r.results[2]?.winner===i)||t.qualified?.includes(i),out=r.eliminated.includes(i);return '<article class="rb-team-card '+(out?'rb-eliminated':'')+'" style="--rb-color:'+s.color+'"><h3>'+s.name+'</h3>'+rbRoster(p)+(is3?'<div class="rb-win-dots">'+[1,2].map(n=>'<span class="'+(r.wins[i]>=n?'won':'')+'">★</span>').join('')+'</div>':'')+(qualified?'<span class="rb-status qualified">Clasificada</span>':out?'<span class="rb-status out">Eliminada</span>':'')+'</article>';}).join('')+'</div>';}
 function rbBracket(t){const r=t.bracket,w=r.results,is3=t.pairs.length===3;
  const pair=i=>Number.isInteger(i)?'Pareja '+String.fromCharCode(65+i):'Por definir';
@@ -1933,7 +1933,7 @@ function renderLater(){
  if(!t){el.innerHTML='<div class="rb-stage"><div class="rb-eyebrow">FASE DE GRUPOS COMPLETADA</div><h2>'+(activePlayers(state).length<=10||activeTeams(state).flatMap(i=>teamMembers(state,i)).length===8?'FFA de Salvación':'El Privilegio del Vencedor')+'</h2><p>Quedan tres equipos.</p>'+btn('later-start','Continuar torneo')+'</div>';bind('later-start',()=>{if(confirm('¿Cerrar la fase de grupos e iniciar las siguientes fases?'))send('betaStart');});return;}
  const phase=t.phase;
  const gate=transitionStatus(t,serverNow());
- if(gate){const waiting=gate==='waiting',ready=gate==='ready';el.innerHTML='<section class="rb-transition-panel"><div class="rb-top4-kicker">RETO BURUNDIS · TRANSICIÓN OFICIAL</div><h2>'+(ready?'Ceremonia completada':'Ceremonia de eliminación')+'</h2><p>'+(waiting?'El resultado está registrado. Esperando que el organizador inicie la presentación.':ready?'Esperando la confirmación del organizador para continuar el torneo.':'Honramos a los participantes que concluyen su recorrido.')+'</p>'+(gate==='running'?'<strong id="rb-transition-clock" role="timer" aria-label="Tiempo restante de la ceremonia">'+formatClock(transitionUntil(t)-serverNow())+'</strong>':'')+(host?(waiting?btn('rb-transition-start','Iniciar ceremonia'):ready?btn('rb-transition-continue','Continuar a la siguiente fase')+btn('rb-transition-replay','Repetir ceremonia',false):'')+(!ready?btn('rb-transition-skip','Omitir ceremonia para todos',false):''):'')+'</section>';bind('rb-transition-start',()=>send('betaCinemaStart'));bind('rb-transition-continue',()=>send('betaCinemaContinue'));bind('rb-transition-replay',()=>send('betaCinemaReplay'));bind('rb-transition-skip',()=>{if(confirm('¿Omitir la ceremonia para todos?'))send('betaCinemaSkip');});return;}
+ if(gate){const waiting=gate==='waiting',ready=gate==='ready';el.innerHTML='<section class="rb-transition-panel"><div class="rb-top4-kicker">RETO BURUNDIS · TRANSICIÓN OFICIAL</div><h2>'+(ready?'Ceremonia completada':'Ceremonia de eliminación')+'</h2><p>'+(waiting?'El resultado está registrado. Esperando que el organizador inicie la presentación.':ready?'Esperando la confirmación del organizador para continuar el torneo.':'Honramos a los participantes que concluyen su recorrido.')+'</p>'+(gate==='running'?'<strong id="rb-transition-clock" role="timer" aria-label="Tiempo restante de la ceremonia">'+formatClock(transitionUntil(t)-serverNow())+'</strong>':'')+(host?(waiting?btn('rb-transition-start','Iniciar ceremonia'):ready?btn('rb-transition-continue','Continuar torneo')+btn('rb-transition-replay','Repetir ceremonia',false):'')+(!ready?btn('rb-transition-skip','Omitir ceremonia para todos',false):''):'')+'</section>';bind('rb-transition-start',()=>send('betaCinemaStart'));bind('rb-transition-continue',()=>send('betaCinemaContinue'));bind('rb-transition-replay',()=>send('betaCinemaReplay'));bind('rb-transition-skip',()=>{if(confirm('¿Omitir la ceremonia para todos?'))send('betaCinemaSkip');});return;}
  let body=rbPhaseStrip(t);
  if(host&&canRecoverSalvation(state))body+='<div class="rb-action"><h3>Recuperar formato individual</h3><p>El torneo comenzó con más de 10 jugadores. Las partidas de parejas se archivarán sin contar en la clasificación. Se conservan Grupos y Supervivencia.</p>'+btn('restore-salvation','Volver al FFA de Salvación')+'</div>';
  if(phase==='salvation'||phase==='lastSave'){
@@ -2046,7 +2046,7 @@ function renderLaterHistory(){const t=state.later,el=$('later-history-view');if(
 
 const catalogLabels={alliances:'Alianzas 2v2',groups:'Fase de grupos',survival:'Supervivencia por equipos',salvation:'FFA de salvación',top4:'Top 4 individual',final:'Gran Final · BO5'};
 function catalogPhaseFlow(){
- const lives=state.later?.phase==='survival'?(state.later.startingLives??5):3;
+ const lives=state.later?.phase==='survival'?(state.later.startingLives??3):4;
  const phases=[
   ['groups',4,3,balancedGroups(state)?'3 vidas · 4 en parejas':state.appearanceLimit+' vidas por jugador'],
   ...(activePlayers(state).length<=10?[['salvation',salvationCapacity(activePlayers(state).length),1,'5 partidas · 6 clasificados'],['alliances',2,2,'3 parejas · 4 partidas']]:[['survival',3,3,lives+' vidas por equipo'],['salvation',8,1,'4 partidas · 4 salvados']]),
@@ -2320,13 +2320,13 @@ $('copyroom').onclick=()=>{if(role!=='host'||!keys)return;const base=location.or
  let prefs={volume:25,muted:false}, lastVolume=25, phase='lobby', wantsPlayback=false, held=false, wheelDucking=false, fxContext=null, fxBus=null;
  try{const saved=JSON.parse(localStorage.getItem(prefKey)||'null');if(saved&&Number.isInteger(saved.volume)&&saved.volume>=0&&saved.volume<=100&&typeof saved.muted==='boolean')prefs=saved;}catch{}
  lastVolume=prefs.volume||25;
- function paint(){slider.value=prefs.volume;value.textContent=prefs.volume+'%';const silent=prefs.muted||prefs.volume===0;mute.textContent=silent?'🔇 Activar sonido':'🔊 Silenciar';mute.setAttribute('aria-pressed',String(silent));play.textContent=audio.paused?'▶ Reproducir':'⏸ Pausar';}
+ function paint(){slider.value=prefs.volume;value.textContent=prefs.volume+'%';const silent=prefs.muted||prefs.volume===0;mute.textContent=silent?'🔇 Activar sonido':'🔊 Silenciar';mute.setAttribute('aria-pressed',String(silent));play.textContent=audio.paused&&!(held&&wantsPlayback)?'▶ Reproducir':'⏸ Pausar';}
  function apply(){audio.volume=prefs.volume/100*(wheelDucking?.24:1);audio.muted=prefs.muted;if(fxBus)fxBus.gain.setTargetAtTime(prefs.muted?0:prefs.volume/100*.28,fxContext.currentTime,.025);try{localStorage.setItem(prefKey,JSON.stringify(prefs));}catch{}paint();}
  function missing(){status.textContent='No se pudo reproducir la pista de '+labels[phase]+'.';paint();}
- async function start(){wantsPlayback=true;rbMusicWanted=true;if(rbSceneHold||activeFallenClose||['running','ready'].includes(transitionStatus(state.later,serverNow()))){paint();return;}try{apply();await audio.play();}catch(e){if(e.name==='NotAllowedError')status.textContent='Activa la música al entrar o pulsa reproducir.';else if(e.name!=='AbortError')missing();}}
+ async function start(){wantsPlayback=true;rbMusicWanted=true;if(rbSceneHold||activeFallenClose||!state.later&&groupCeremonyUntil(state)>serverNow()||['running','ready'].includes(transitionStatus(state.later,serverNow()))){paint();return;}try{apply();await audio.play();}catch(e){if(e.name==='NotAllowedError')status.textContent='Activa la música al entrar o pulsa reproducir.';else if(e.name!=='AbortError')missing();}}
  slider.addEventListener('input',()=>{prefs.volume=Number(slider.value);if(prefs.volume>0){lastVolume=prefs.volume;prefs.muted=false;}else prefs.muted=true;apply();});
  mute.addEventListener('click',()=>{if(prefs.muted||prefs.volume===0){prefs.muted=false;if(prefs.volume===0)prefs.volume=lastVolume||25;}else prefs.muted=true;apply();});
- function stop(){wantsPlayback=false;rbMusicWanted=false;audio.pause();}
+ function stop(){wantsPlayback=false;rbMusicWanted=false;audio.pause();paint();}
  const labels={"lobby":"Lobby","fallguys":"Fall Guys","draft":"Draft","groups":"Grupos","privilege":"Privilegio","assembly":"Asamblea","draft2":"Segundo draft","survival":"Supervivencia","odd":"Muerte súbita","salvation":"FFA de Salvación","alliances":"Alianzas","final":"Top 4","bo5":"Gran Final BO5","champion":"Campeón","out":"Eliminación"};
  const choicePhase=el('phase-select'),file=el('phase-file'),msg=el('phase-message');
  for(const [id,name] of Object.entries(labels))choicePhase.add(new Option(name,id));
@@ -2352,7 +2352,7 @@ $('copyroom').onclick=()=>{if(role!=='host'||!keys)return;const base=location.or
  el('phase-clear').onclick=()=>changeMusic(true);
  function setPhase(){
   const t=state.later,gate=transitionStatus(t,serverNow());
-  if(gate||rbSceneHold||activeFallenClose){if(gate!=='waiting'||rbSceneHold||activeFallenClose){held=true;audio.pause();}return;}
+  if(gate||rbSceneHold||activeFallenClose||!t&&groupCeremonyUntil(state)>serverNow()){if(gate!=='waiting'||rbSceneHold||activeFallenClose){held=true;audio.pause();}return;}
   const resumeHeld=held;held=false;
   let next=t?.phase||(state.started?(draftComplete(state)?'groups':'draft'):(state.seeding?.active?'fallguys':'lobby'));
   if(next==='lastSave')next='salvation';
@@ -2389,7 +2389,7 @@ $('copyroom').onclick=()=>{if(role!=='host'||!keys)return;const base=location.or
   if(e.detail==='stop'){wheelDucking=false;apply();}
  });
  window.addEventListener('burundis-music-phase',e=>setPhase(e.detail));
- play.addEventListener('click',()=>{if(audio.paused){unlockFX();start();}else stop();});
+ play.addEventListener('click',()=>{if(wantsPlayback&&held){stop();return;}if(audio.paused){unlockFX();start();}else stop();});
  audio.addEventListener('playing',()=>{status.textContent='';paint();});
  audio.addEventListener('pause',()=>{status.textContent='Música en pausa.';paint();});
  audio.addEventListener('error',missing);
