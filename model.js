@@ -29,17 +29,19 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'final-chess',name:'Ajedrez',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-backgammon',name:'Backgammon',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-english-checkers',name:'Damas inglesas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
- {id:'final-chinese-checkers',name:'Damas chinas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true}
+ {id:'final-chinese-checkers',name:'Damas chinas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-smash-melee',name:'Super Smash Bros. Melee',categories:['Lucha'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-mortal-kombat',name:'Mortal Kombat',categories:['Lucha'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true}
 ]);
 const GAME_CATALOG=CATALOG_DEFAULTS;
-const FINAL_BOARD_NAMES=new Set(['ajedrez','backgammon','damas inglesas','damas chinas']);
-function finalBoardKey(name){const key=betaKey(name);return key==='backgamon'?'backgammon':key;}
+const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','backgammon','damas inglesas','damas chinas','super smash bros. melee','mortal kombat']);
+function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')return 'backgammon';if(/^(super )?smash bros\.? melee$/.test(key))return 'super smash bros. melee';return key;}
 function catalogGames(s){
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
- const customBoardNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalBoardKey(g.name)));
- return [...CATALOG_DEFAULTS.filter(g=>!FINAL_BOARD_NAMES.has(finalBoardKey(g.name))||!customBoardNames.has(finalBoardKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
+ const customExclusiveNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalExclusiveKey(g.name)));
+ return [...CATALOG_DEFAULTS.filter(g=>!FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(g.name))||!customExclusiveNames.has(finalExclusiveKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
-  if(FINAL_BOARD_NAMES.has(finalBoardKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
+  if(FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
   // Preserve effective eligibility for older catalogs, including implicit Top 4 access.
   if(game.reserve)game.phases=[game.reserve];
   else if(!game.explicitPhases&&!game.seed&&game.ffa>=4&&!game.phases.includes('final')){
