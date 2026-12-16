@@ -8,7 +8,7 @@ function fixture(n){
  return s;
 }
 let now=100000;
-function release(s){if(transitionStatus(s.later,now)==='waiting'){apply(s,{type:'betaCinemaStart',rev:s.rev},'host',++now,()=>0);now=transitionUntil(s.later)+1;}if(transitionStatus(s.later,now)==='ready')apply(s,{type:'betaCinemaContinue',rev:s.rev},'host',++now,()=>0);}
+function release(s){if(transitionStatus(s.later,now)==='running')now=transitionUntil(s.later)+1;if(transitionStatus(s.later,now)==='waiting'){apply(s,{type:'betaCinemaStart',rev:s.rev},'host',++now,()=>0);now=transitionUntil(s.later)+1;}if(transitionStatus(s.later,now)==='ready')apply(s,{type:'betaCinemaContinue',rev:s.rev},'host',++now,()=>0);}
 function send(s,type,args={},role='host',actor=null){release(s);now=Math.max(now+ROULETTE_MS+10000,transitionUntil(s.later)+1);apply(s,{type,rev:s.rev,...args},role,now,()=>0,actor);}
 function draw(s,id){release(s);const options=drawOptions(s,s.later),index=options.findIndex(x=>x.game.id===id);assert(index>=0,'Expected compatible game '+id);now=Math.max(now+ROULETTE_MS+10000,transitionUntil(s.later)+1);const picks=[index,0];apply(s,{type:'betaSelectGame',roulette:true,rev:s.rev},'host',now,()=>picks.shift()??0);}
 for(const n of [6,7,8])test('Long tournament retains all '+n+' survivors until the fourth save',()=>{

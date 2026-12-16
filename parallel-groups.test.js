@@ -37,7 +37,9 @@ test('Three disjoint pairs of fixtures with independent draws and a results barr
    assert(r.locked);
    assert.throws(()=>act('groupRoulette'));
    act('groupRound',{index:g.rounds.indexOf(r),id:r.id,title:r.title,winner:teamId(r.teams[0])});
+   if(r===b)assert.notEqual(g.resultPresentation?.day,day);
   }
+  assert.equal(g.resultPresentation.day,day);assert.equal(g.resultPresentation.rounds.length,2);assert.throws(()=>act('groupRoulette'));advance(8000);
  }
  for(let i=6;i<8;i++){
   assert.equal(currentDay(s),null);
@@ -46,7 +48,7 @@ test('Three disjoint pairs of fixtures with independent draws and a results barr
   assert(['ffa','multi'].includes(r.mode));
   assert.throws(()=>act('groupRoulette'));
   advance(200000);
-  act('groupRound',{index:i,id:r.id,title:r.title,winner:teamId(0)});
+  act('groupRound',{index:i,id:r.id,title:r.title,winner:teamId(0)});assert.equal(g.resultPresentation.rounds.length,1);assert.throws(()=>act('groupRoulette'));advance(8000);
  }
  assert.throws(()=>act('groupRoulette'));
 });

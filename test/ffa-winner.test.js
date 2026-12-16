@@ -1,16 +1,18 @@
 const assert=require('node:assert/strict');
 const {initial,apply}=require('../model');
 function run(short,count,manual=false){
- let s=initial();
+ let s=initial(),now=1000;
  const names=s.players.slice(0,count),winner=names[0],other=names[1];
  s.later={phase:'salvation',short,teams:[],history:[],remaining:names,saved:[],ffaWins:Object.fromEntries(names.map(n=>[n,0]))};
- const act=(type,data={},role='host',actor=null)=>apply(s,{type,rev:s.rev,...data},role,1000,()=>0,actor);
+ const act=(type,data={},role='host',actor=null)=>apply(s,{type,rev:s.rev,...data},role,now,()=>0,actor);
  for(let i=0;i<(short?5:4);i++){
+  now+=60000;
   s.later.pendingRound={stage:'salvation',teams:names,game:'Test '+i,revealAt:0,size:1};
   assert.throws(()=>act('betaSave',{winner,saved:other}));
   assert.throws(()=>act('betaSave',{winner},'viewer',other));
   act('betaSave',{winner});
   s=JSON.parse(JSON.stringify(s));
+  assert.throws(()=>act('betaChooseSave',{saved:names[i],manual:true}));now+=8000;
   assert.equal(s.later.ffaWins[winner],i+1);
   if(short&&count===6)continue;
   assert.throws(()=>act('betaSelectGame',{roulette:true}));
