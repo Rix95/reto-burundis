@@ -37,7 +37,7 @@ test('alliance partners may confirm their pair but cannot confirm another pair',
  send(s,'betaLaterLineup',{roundId:p.id,team:1,names:t.pairs[1]},2000,'viewer',t.pairs[1][0]);assert(p.lineupLocked);
 });
 function finalFixture(){
- const s=m.initial(),n=s.players.slice(0,4);for(let i=0;i<7;i++)send(s,'catalogAdd',{name:'Duel '+i,finalOnly:true});
+ const s=m.initial(),n=s.players.slice(0,4);for(let i=0;i<3;i++)send(s,'catalogAdd',{name:'Duel '+i,finalOnly:true});
  s.later={phase:'final',history:[],teams:[],finalists:n,finale:{roundTarget:4,rounds:Array.from({length:4},(_,i)=>({id:'rank-'+i,order:n})),ties:[],picks:[],ballots:[],wins:[],started:false}};
  const games=m.catalogGames(s).filter(g=>g.phases.includes('final'));
  assert.throws(()=>send(s,'betaFinalVote',{ids:[games[3].id,games[4].id]},1000,'viewer',n[2]));

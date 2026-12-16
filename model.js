@@ -25,13 +25,21 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'overthrow',name:'Overthrow (Dota 2)',size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'move-or-die',name:'Move or Die',size:1,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
  {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
- {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true}
+ {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
+ {id:'final-chess',name:'Ajedrez',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-backgammon',name:'Backgammon',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-english-checkers',name:'Damas inglesas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-chinese-checkers',name:'Damas chinas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true}
 ]);
 const GAME_CATALOG=CATALOG_DEFAULTS;
+const FINAL_BOARD_NAMES=new Set(['ajedrez','backgammon','damas inglesas','damas chinas']);
+function finalBoardKey(name){const key=betaKey(name);return key==='backgamon'?'backgammon':key;}
 function catalogGames(s){
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
- return [...CATALOG_DEFAULTS,...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
+ const customBoardNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalBoardKey(g.name)));
+ return [...CATALOG_DEFAULTS.filter(g=>!FINAL_BOARD_NAMES.has(finalBoardKey(g.name))||!customBoardNames.has(finalBoardKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
+  if(FINAL_BOARD_NAMES.has(finalBoardKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
   // Preserve effective eligibility for older catalogs, including implicit Top 4 access.
   if(game.reserve)game.phases=[game.reserve];
   else if(!game.explicitPhases&&!game.seed&&game.ffa>=4&&!game.phases.includes('final')){
