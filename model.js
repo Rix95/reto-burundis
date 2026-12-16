@@ -539,7 +539,7 @@ function upgradeState(s,now=Date.now()){
  const t=s.later;
  if(t?.finale&&!t.finale.roundTarget){t.finale.roundTarget=t.finale.rounds?.length===3?3:TOP_FOUR_ROUNDS;changed=true;}
  if(t?.phase==='assembly'&&!Number.isFinite(t.assemblyDeadline)){t.assemblyDeadline=now+ASSEMBLY_MS;changed=true;}
- if(t?.phase==='final'&&t.finale?.picks.length===3&&!Number.isSafeInteger(t.finale.voteId)){t.finale.voteId=s.rev+1;changed=true;}
+ if(t?.phase==='final'&&t.finale?.picks.length===3){const f=t.finale;if(f.voteFormat!=='single-random-v1'){if(f.ballots?.length)f.voteReset=true;f.ballots=[];f.voteFormat='single-random-v1';f.voteId=s.rev+1;changed=true;}else if(!Number.isSafeInteger(f.voteId)){f.voteId=s.rev+1;changed=true;}}
  if(t?.phase==='final'&&t.presentation?.manual&&(t.presentation.bo5||t.presentation.scenes?.some(x=>['finalIntro','finalClash','finalPoint','finalShowdown','champion'].includes(x.kind)))){if(!Number.isFinite(t.presentation.at))t.presentation.at=now;t.presentation.manual=false;changed=true;}
  if(t&&!t.short&&activePlayers(s).length>10&&['odd','pairs'].includes(t.phase)&&!t.pendingRound&&!t.pairs?.length&&t.remaining?.length>=6&&t.remaining.length<=8&&new Set(t.remaining).size===t.remaining.length&&t.history.some(r=>r.stage==='survival')&&!t.history.some(r=>['alliances','salvation','odd'].includes(r.stage))){
   startIndividualSalvation(t,t.remaining);changed=true;
@@ -725,22 +725,29 @@ function applyFinal(s,a,host,actor,rng,now){
   requireRule(finalGames(s,f,true).length>=5-f.picks.length,'Habilita al menos cinco juegos distintos 1v1 para la Gran Final.');
    const owner=table[f.picks.length===2?1:0],g=finalGames(s,f,true).find(g=>g.id===a.id);
   requireRule(a.type==='betaFinalPick'&&(host||actor===owner)&&g,'Selección de finalista inválida.');
-  f.picks.push({id:g.id,name:g.name,owner});if(f.picks.length===3)f.voteId=s.rev+1;
+  f.picks.push({id:g.id,name:g.name,owner});if(f.picks.length===3){f.voteId=s.rev+1;f.voteFormat='single-random-v1';}
  }else if(f.picks.length<5){
   const games=finalGames(s,f,true),eligible=new Set(games.map(g=>g.id));
+  requireRule(f.picks.length===3&&games.length>=2,'Se requieren dos juegos distintos disponibles para completar la Gran Final.');
   if(a.type==='betaFinalVote'){
-   requireRule(actor&&!table.slice(0,2).includes(actor)&&Array.isArray(a.ids)&&a.ids.length===2&&new Set(a.ids).size===2&&a.ids.every(id=>eligible.has(id)),'Elige dos juegos distintos como miembro de la comunidad.');
-   requireRule(a.voteId===undefined||a.voteId===f.voteId,'La votación cambió.');
+   requireRule(actor&&!table.slice(0,2).includes(actor)&&Array.isArray(a.ids)&&a.ids.length===1&&eligible.has(a.ids[0]),'Elige un solo juego como miembro de la comunidad.');
+   requireRule(Number.isSafeInteger(a.voteId)&&a.voteId===f.voteId,'La votación cambió.');
    requireRule(!f.ballots.some(b=>b.actor===actor),'Tu voto ya fue registrado y no se puede modificar.');
    f.ballots.push({actor,ids:a.ids.slice()});
   }else{
    requireRule(host&&a.type==='betaFinalClose','Solo el organizador puede cerrar la votación.');
    const manual=a.override===true;
-   let chosen;
-   if(manual){requireRule(Array.isArray(a.ids)&&a.ids.length===2&&new Set(a.ids).size===2&&a.ids.every(id=>eligible.has(id)),'Selecciona dos juegos distintos disponibles.');chosen=a.ids.map(id=>games.find(g=>g.id===id));}
-   else{requireRule(f.ballots.length>0,'No hay votos; puedes elegir manualmente los dos juegos.');const votes=id=>f.ballots.filter(b=>b.ids.includes(id)).length;chosen=betaShuffle(games,rng).sort((a,b)=>votes(b.id)-votes(a.id)).slice(0,2);}
-   requireRule(chosen.length===2,'Faltan juegos disponibles.');
-   f.picks.push(...chosen.map(g=>({id:g.id,name:g.name,owner:manual?'Organizador':'Comunidad'})));f.voteResult={manual,closedAt:now,ids:chosen.map(g=>g.id)};f.started=true;
+   let community;
+   if(manual){requireRule(Array.isArray(a.ids)&&a.ids.length===1&&eligible.has(a.ids[0]),'Selecciona un juego disponible para sustituir el resultado de la comunidad.');community=games.find(g=>g.id===a.ids[0]);}
+   else{
+    requireRule(f.ballots.length>0,'No hay votos; puedes elegir manualmente el juego de la comunidad.');
+    const counts=games.map(g=>({game:g,votes:f.ballots.filter(b=>b.ids.includes(g.id)).length})),max=Math.max(...counts.map(x=>x.votes)),leaders=counts.filter(x=>x.votes===max);
+    community=leaders[leaders.length===1?0:chooseIndex(rng,leaders.length)].game;
+   }
+   const remaining=games.filter(g=>g.id!==community.id);
+   const random=remaining[chooseIndex(rng,remaining.length)];
+   f.picks.push({id:community.id,name:community.name,owner:manual?'Organizador':'Comunidad'},{id:random.id,name:random.name,owner:'Sorteo Burundis'});
+   f.voteFormat='single-random-v1';f.voteResult={manual,closedAt:now,ids:[community.id],randomId:random.id};f.started=true;
   }
  }else{
   requireRule(host&&!f.champion,'Serie cerrada o acceso inválido.');
@@ -1013,7 +1020,12 @@ function betaPresentation(s,a,before,now){
   }
   const leaders=table.slice(0,2),points=n=>f.wins.filter(x=>x===n).length;
   const finalists=leaders.map((n,i)=>({...player(n),color:i?'#ff758b':'#69b4ff',detail:points(n)+' / 3 victorias'}));
-  if(a.type==='betaFinalClose'){scene('qualify',f.voteResult?.manual?'Selección del organizador':'Selección de la comunidad','Últimos dos juegos',f.picks.slice(3).map(g=>({name:g.name,members:[],color:'#e9c878'})),ROUND_VICTORY_MS);scene('finalClash','ROUND 1',f.picks[0].name,finalists,5000);}
+  if(a.type==='betaFinalClose'){
+   const community=f.picks[3],random=f.picks[4];
+   scene('qualify',f.voteResult?.manual?'Selección del organizador':'Selección de la comunidad','Cuarto juego de la Gran Final',[{name:community.name,members:[],color:'#e9c878'}],ROUND_VICTORY_MS);
+   scene('finalRandom','EL RETO BURUNDIS HA HABLADO','Quinto juego · Sorteo entre los títulos restantes',[{name:random.name,members:[],color:'#d4b0ff'}],ROUND_VICTORY_MS);
+   scene('finalClash','ROUND 1',f.picks[0].name,finalists,5000);
+  }
   if(a.type==='betaFinalStart')scene('finalClash','ROUND '+(f.wins.length+1),f.picks[f.wins.length].name,finalists,5000);
   if(a.type==='betaFinalWin'&&!f.champion){
    scene('win','Victoria de '+a.winner,f.picks[f.wins.length-1].name,[player(a.winner)],ROUND_VICTORY_MS);

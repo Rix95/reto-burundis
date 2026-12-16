@@ -45,18 +45,32 @@ function finalFixture(){
  return {s,n,games,f:s.later.finale};
 }
 test('final voting is immutable, private and concurrent; reveals only on close',()=>{
- const {s,n,games,f}=finalFixture(),rev=s.rev,ids=[games[3].id,games[4].id];
+ const {s,n,games,f}=finalFixture(),rev=s.rev,ids=[games[3].id];
  assert.throws(()=>send(s,'betaFinalVote',{ids,voteId:f.voteId},1000,'viewer',n[0]));
+ assert.throws(()=>send(s,'betaFinalVote',{ids:[games[3].id,games[4].id],voteId:f.voteId},1000,'viewer',n[2]));
+ assert.throws(()=>send(s,'betaFinalVote',{ids},1000,'viewer',n[2]));
  send(s,'betaFinalVote',{ids,voteId:f.voteId},1000,'viewer',n[2]);
  assert.deepEqual(m.publicTournamentState(s).later.finale.ballots,[]);assert.equal(m.publicTournamentState(s).later.finale.voteResult,undefined);
- assert.throws(()=>send(s,'betaFinalVote',{ids:[games[5].id,games[6].id],voteId:f.voteId},1000,'viewer',n[2]));
+ assert.throws(()=>send(s,'betaFinalVote',{ids:[games[5].id],voteId:f.voteId},1000,'viewer',n[2]));
  send(s,'betaFinalVote',{ids,voteId:f.voteId,rev},1000,'viewer','community-test');assert.equal(f.ballots.length,2);
  assert.throws(()=>send(s,'catalogRemove',{gameId:games[5].id}));
- send(s,'betaFinalClose');assert.deepEqual(f.voteResult.ids.slice().sort(),ids.slice().sort());assert.equal(f.started,true);assert.deepEqual(m.publicTournamentState(s).later.finale.ballots,[]);
+ send(s,'betaFinalClose');assert.deepEqual(f.voteResult.ids.slice().sort(),ids.slice().sort());assert.equal(f.started,true);assert.notEqual(f.voteResult.randomId,ids[0]);assert.deepEqual(m.publicTournamentState(s).later.finale.ballots,[]);
  assert.throws(()=>send(s,'betaFinalVote',{ids,voteId:f.voteId},20000,'viewer','community-new'));
 });
-test('administrator override can select two games without waiting for votes',()=>{
- const {s,games,f}=finalFixture(),ids=[games[5].id,games[6].id];assert.throws(()=>send(s,'betaFinalClose'));
- send(s,'betaFinalClose',{override:true,ids});assert.deepEqual(f.voteResult.ids,ids);assert.equal(f.voteResult.manual,true);assert.equal(f.started,true);
- assert(f.picks.slice(3).every(p=>p.owner==='Organizador'));
+test('administrator override can choose only the community game; fifth is still random',()=>{
+ const {s,games,f}=finalFixture(),ids=[games[5].id];assert.throws(()=>send(s,'betaFinalClose'));
+ assert.throws(()=>send(s,'betaFinalClose',{override:true,ids:[games[5].id,games[6].id]}));
+ send(s,'betaFinalClose',{override:true,ids,randomId:games[6].id});assert.deepEqual(f.voteResult.ids,ids);assert.equal(f.voteResult.manual,true);assert.equal(f.started,true);
+ assert.equal(f.picks[3].owner,'Organizador');assert.equal(f.picks[4].owner,'Sorteo Burundis');assert.equal(f.picks[4].id,games[3].id);
+});
+test('upgrade reopens only legacy in-progress two-vote polls without guessing preferences',()=>{
+ const {s,n,games,f}=finalFixture(),oldVote=f.voteId;
+ delete f.voteFormat;f.ballots=[{actor:n[2],ids:[games[3].id,games[4].id]}];assert(m.upgradeState(s));
+ assert.equal(f.voteFormat,'single-random-v1');assert(f.voteReset);assert.deepEqual(f.ballots,[]);assert.notEqual(f.voteId,oldVote);assert(!m.upgradeState(s));
+ assert.throws(()=>send(s,'betaFinalVote',{ids:[games[3].id],voteId:oldVote},1000,'viewer',n[2]));
+ send(s,'betaFinalVote',{ids:[games[4].id],voteId:f.voteId},1000,'viewer',n[2]);assert.equal(f.ballots.length,1);
+});
+test('upgrade preserves a Gran Final already closed under the old two-choice format',()=>{
+ const {s,games,f}=finalFixture();delete f.voteFormat;f.ballots=[{actor:'community-legacy',ids:[games[3].id,games[4].id]}];f.picks.push(...games.slice(3,5).map(g=>({id:g.id,name:g.name,owner:'Comunidad'})));f.voteResult={manual:false,ids:games.slice(3,5).map(g=>g.id)};f.started=true;
+ const prior=JSON.stringify(f);m.upgradeState(s);assert.equal(JSON.stringify(f),prior);
 });
