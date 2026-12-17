@@ -32,3 +32,40 @@ test('ties for the community game use RNG and the final draw excludes already ch
  assert.deepEqual(calls,[2,2]);assert.equal(f.picks[3].id,games[4].id);assert.equal(f.picks[4].id,games[5].id);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);
 });
 test('legacy Smash aliases and Mortal Kombat preserve their custom IDs without adding duplicate titles',()=>{const s=initial();s.customCatalog=[{id:'old-smash',name:'Smash Bros Melee',phases:['groups'],size:2,duel:[2],ffa:4},{id:'old-mk',name:'Mortal Kombat',phases:['survival'],size:2,duel:[2],ffa:4}];const games=catalogGames(s);assert.equal(games.filter(g=>g.phases.includes('final')).length,6);for(const id of ['old-smash','old-mk']){const g=games.find(g=>g.id===id);assert.deepEqual(g.phases,['final']);assert.deepEqual(g.duel,[1]);assert.equal(g.ffa,0);}assert(!games.some(g=>['final-smash-melee','final-mortal-kombat'].includes(g.id)));});
+
+function duplicateTitle(id,name){return {id,name,phases:['final'],duel:[1],ffa:0,size:1,review:false,explicitPhases:true};}
+test('legacy duplicate IDs and equivalent names cannot be selected twice, voted for or drawn',()=>{
+ const s=setup(),f=s.later.finale,{finalGames,finalTitleKey}=require('../model');
+ s.customCatalog=[duplicateTitle('old-smash','Smash Bros Melee'),duplicateTitle('new-smash','SUPER SMASH BROS. MELEE'),duplicateTitle('chess-copy','Chess'),duplicateTitle('mk-copy','Mortal Kombat'),duplicateTitle('mk-copy-2','MORTAL-KOMBAT')];
+ const available=()=>finalGames(s,f,true);
+ assert.equal(available().length,6);
+ const smash=available().find(g=>finalTitleKey(g.name)==='super smash bros. melee');
+ action(s,'betaFinalPick',{id:smash.id},'viewer','Rix');
+ assert.throws(()=>action(s,'betaFinalPick',{id:'new-smash'},'viewer','Rix'));
+ action(s,'betaFinalPick',{id:'final-chess'},'viewer','Rix');
+ assert.throws(()=>action(s,'betaFinalPick',{id:'chess-copy'},'viewer','THT'));
+ action(s,'betaFinalPick',{id:'final-backgammon'},'viewer','THT');
+ assert.throws(()=>action(s,'betaFinalVote',{ids:['chess-copy'],voteId:f.voteId},'viewer','Joker'));
+ assert.throws(()=>action(s,'betaFinalClose',{override:true,ids:['new-smash']}));
+ const mk=available().find(g=>finalTitleKey(g.name)==='mortal kombat');
+ action(s,'betaFinalVote',{ids:[mk.id],voteId:f.voteId},'viewer','Joker');
+ const sizes=[];apply(s,{type:'betaFinalClose',rev:s.rev},'host',100000,n=>{sizes.push(n);return n-1;});
+ assert.deepEqual(sizes,[2]);assert.equal(new Set(f.picks.map(g=>finalTitleKey(g.name))).size,5);
+ assert.notEqual(finalTitleKey(f.picks[4].name),finalTitleKey(mk.name));
+});
+test('five entries are not sufficient when fewer than five unique titles are enabled',()=>{
+ const s=setup(),{finalGames}=require('../model');s.removedGames=['final-smash-melee','final-mortal-kombat'];s.customCatalog=[duplicateTitle('legacy-chess-copy','Chess')];
+ assert.equal(catalogGames(s).filter(g=>g.phases.includes('final')).length,5);assert.equal(finalGames(s,s.later.finale,true).length,4);
+ assert.throws(()=>action(s,'betaFinalPick',{id:'final-chess'}),/cinco juegos distintos/);
+ assert.throws(()=>action(s,'catalogAdd',{name:'CHESS',finalOnly:true}),/repetido/);
+ action(s,'catalogAdd',{name:'Unique duel',finalOnly:true});action(s,'betaFinalPick',{id:'final-chess'});
+});
+test('migration repairs a duplicate in an unfinished finalist draft without changing completed finals',()=>{
+ const s=setup(),{upgradeState}=require('../model'),f=s.later.finale;
+ f.picks=[{id:'final-chess',name:'Ajedrez',owner:'Rix'},{id:'duplicate',name:'Chess',owner:'Rix'},{id:'final-backgammon',name:'Backgammon',owner:'THT'}];f.ballots=[{actor:'Joker',ids:['final-smash-melee']}];f.voteId=10;
+ assert(upgradeState(s));assert.deepEqual(f.picks.map(x=>x.id),['final-chess']);assert.equal(f.voteId,undefined);assert.deepEqual(f.ballots,[]);
+ action(s,'betaFinalPick',{id:'final-backgammon'},'viewer','Rix');
+ action(s,'betaFinalPick',{id:'final-english-checkers'},'viewer','THT');
+ assert.equal(f.picks.length,3);
+ const t=setup();t.later.finale.picks=[...f.picks,{id:'final-chess',name:'Ajedrez',owner:'Comunidad'},{id:'final-mortal-kombat',name:'Mortal Kombat',owner:'Comunidad'}];t.later.finale.started=true;t.later.finale.wins=['Rix'];const prior=JSON.stringify(t.later.finale);upgradeState(t);assert.equal(JSON.stringify(t.later.finale),prior);
+});
