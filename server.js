@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const {initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,expireAssembly,advancePairNegotiation,advanceDraft2,advanceLaterLineups,publicTournamentState,advanceFinalAutostart,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
+const {advancePrizeReveal,initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,expireAssembly,advancePairNegotiation,advanceDraft2,advanceLaterLineups,publicTournamentState,advanceFinalAutostart,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const individualTeamLogos=new Set(Object.keys(TEAM_IDENTITIES).map(name=>name.replace(/\s+/g,'-')+'.webp'));
@@ -99,7 +99,7 @@ async function updateMusic(req,res,id){
 }
 function participantName(user){return user?record.state.players.find(n=>discordPlayers[n]===user.id)||null:null;}
 function communityActor(user){return user?(participantName(user)||'community-'+crypto.createHash('sha256').update(user.id).digest('hex')):null;}
-function snapshot(req,who){const user=identity(req),actor=communityActor(user);return {musicVersions,state:publicTournamentState(record.state),serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:participantName(user),finalVoteCast:!!record.state.later?.finale?.ballots.some(b=>b.actor===actor)}:null,announcementsEnabled:!!webhookURL,teamArtworkAvailable:individualTeamLogosAvailable,...(who==='host'&&configured?{keys:keys()}:{})};}
+function snapshot(req,who){const user=identity(req),actor=communityActor(user);return {musicVersions,state:publicTournamentState(record.state,who==='host'),serverNow:Date.now(),role:who,discordEnabled,discordUser:user?{username:user.username,participant:participantName(user),finalVoteCast:!!record.state.later?.finale?.ballots.some(b=>b.actor===actor)}:null,announcementsEnabled:!!webhookURL,teamArtworkAvailable:individualTeamLogosAvailable,...(who==='host'&&configured?{keys:keys()}:{})};}
 async function discordAuth(req,res,u){
  if(u.pathname==='/auth/discord/logout'&&req.method==='POST'){
   if(req.headers['x-burundis-action']!=='logout'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin))return send(res,403,{error:'Solicitud inválida.'});
@@ -158,8 +158,9 @@ function advanceAllianceNegotiation(now=Date.now()){const t=record.state.later;i
 function advanceFeedbackTimers(now=Date.now()){let t=record.state.later;if(t?.phase==='draft2'&&(!Number.isFinite(t.draft2Deadline)||now>=t.draft2Deadline)){const next=structuredClone(record);if(advanceDraft2(next.state,now,max=>crypto.randomInt(max)))persist(next);}
  t=record.state.later;const p=t?.pendingRound;if(p?.representatives&&!p.lineupLocked&&now>=p.lineupDeadline){const next=structuredClone(record);if(advanceLaterLineups(next.state,now,max=>crypto.randomInt(max)))persist(next);}
  t=record.state.later;if(t?.phase==='final'&&t.finale?.picks.length===5&&!t.finale.started&&!t.finale.champion){const next=structuredClone(record);if(advanceFinalAutostart(next.state,now,max=>crypto.randomInt(max)))persist(next);}}
+function advancePrizeTimer(now=Date.now()){const d=record.state.prizes?.batches?.[0]?.draw;if(!d||!['spinning','cataIntro'].includes(d.stage)||now<d.revealAt)return false;const next=structuredClone(record);if(!advancePrizeReveal(next.state,now))return false;persist(next);return true;}
 let lastClockError=0;
-const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
+const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();advancePrizeTimer();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
 draftTicker.unref();
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
@@ -172,6 +173,10 @@ http.createServer(async(req,res)=>{try{
   let data;try{data=fs.readFileSync(path.join(__dirname,'images ('+number+').jpg'));}catch{return send(res,404,{error:'Imagen no disponible.'});}
   res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':data.length,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
   return res.end(req.method==='HEAD'?undefined:data);
+ }
+ if((req.method==='GET'||req.method==='HEAD')&&u.pathname==='/assets/catafixia.webp'){
+  let data;try{data=fs.readFileSync(path.join(__dirname,'assets','catafixia.webp'));}catch{return send(res,404,{error:'Imagen no disponible.'});}
+  res.writeHead(200,{'Content-Type':'image/webp','Content-Length':data.length,'Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});return res.end(req.method==='HEAD'?undefined:data);
  }
  if((req.method==='GET'||req.method==='HEAD')&&/^\/assets\/games\/[a-z0-9-]+\.webp$/.test(u.pathname)){
   const file=path.join(__dirname,'assets','games',path.basename(u.pathname));
@@ -205,17 +210,17 @@ http.createServer(async(req,res)=>{try{
   headers['Content-Length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')return res.end();const stream=fs.createReadStream(file,{start,end});stream.on('error',()=>res.destroy());res.on('close',()=>stream.destroy());return stream.pipe(res);
  }
  if(u.pathname!=='/api/draft')return send(res,404,{error:'No encontrado.'});
- advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();
+ advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();advancePrizeTimer();
  const who=requestRole(req);
  if(req.method==='GET')return send(res,200,snapshot(req,who));
  if(req.method==='POST'){
   if(!bearerToken(req)&&(req.headers['x-burundis-action']!=='draft'||(req.headers.origin&&req.headers.origin!==redirectURL?.origin)))return send(res,403,{error:'Origen inválido.'});
   const a=await read(req); // Recheck credentials and deadline after awaiting the request body.
-  const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);advanceExpiredAssembly(now);advanceAllianceNegotiation(now);advanceFeedbackTimers(now);
+  const now=Date.now();advanceExpiredPick(now);advanceExpiredLineups(now);advanceExpiredAssembly(now);advanceAllianceNegotiation(now);advanceFeedbackTimers(now);advancePrizeTimer(now);
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   const user=identity(req),actor=a.type==='betaFinalVote'?communityActor(user):participantName(user);
-  const participantAction=['betaChooseSave','betaLastSave','betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick','betaPairOffer','betaPairRespond','betaPairCancel','betaLaterLineup','betaSelectGame'].includes(a.type)&&!!actor;
+  const participantAction=['betaChooseSave','betaLastSave','betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick','betaPairOffer','betaPairRespond','betaPairCancel','betaLaterLineup','betaSelectGame','prizeSpin','prizeCata','prizeConfirm','prizeNext'].includes(a.type)&&!!actor;
   if(who==='viewer'&&!participantAction)return send(res,403,{error:'Acceso de solo lectura.'});
   if(who!=='host'&&!['pick','groupLineup','groupRoulette','betaSelectGame'].includes(a.type)&&!participantAction)return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});
