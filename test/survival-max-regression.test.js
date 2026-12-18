@@ -77,3 +77,52 @@ test('cancelling a revealed game does not make it eligible again, even for a tie
  assert.equal(m.drawOptions(s,s.later).length,0);
  assert.throws(()=>m.apply(s,{type:'betaSelectGame',roulette:true,rev:s.rev},'host',now+1,()=>0));
 });
+test('osu! accepts 3 of 4 without changing the other teams or padding at timeout',()=>{
+ const s=fixture(),p=draw(s,'osu','ffa'),t=s.later;
+ assert.equal(p.size,4);
+ const submit=(i,n)=>m.apply(s,{type:'betaLaterLineup',roundId:p.id,team:i,names:t.teams[i].members.slice(0,n),rev:s.rev},'viewer',p.revealAt+1,()=>0,t.teams[i].captain);
+ submit(0,4);submit(0,3);submit(1,4);
+ assert(!p.lineupLocked);
+ assert(m.advanceLaterLineups(s,p.lineupDeadline,()=>0));
+ assert.deepEqual(p.automaticRepresentatives,[2]);
+ assert.deepEqual(p.representatives.map(ns=>ns.length),[3,4,4]);
+ assert.equal(p.size,4);assert.equal(p.format,'3 vs 4 vs 4 · FFA individual');
+ m.apply(s,{type:'betaSurvival',winner:0,rev:s.rev},'host',p.matchReadyAt,()=>0);
+ assert.equal(t.history[0].format,p.format);
+ assert.deepEqual(t.history[0].representatives[0],t.teams[0].members.slice(0,3));
+});
+test('4v4 tie break locks immediately with three players against four',()=>{
+ const s=fixture([0,1]),p=draw(s,'duck-game','duel');
+ assert.equal(p.size,4);
+ for(const team of p.teams){
+  const {members,captain}=s.later.teams[team];
+  m.apply(s,{type:'betaLaterLineup',roundId:p.id,team,names:members.slice(0,3+team),rev:s.rev},'viewer',p.revealAt+1,()=>0,captain);
+ }
+ assert(p.lineupLocked);assert.equal(p.format,'3 vs 4 · Equipos');
+ assert(!m.advanceLaterLineups(s,p.lineupDeadline,()=>0));
+});
+test('the captain can deselect a fourth player and confirm three from the round panel',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');
+ const model=fs.readFileSync(path.join(__dirname,'..','model.js'),'utf8').trim();
+ assert(source.includes(model));
+ const section=(a,b)=>source.slice(source.indexOf(a),source.indexOf(b,source.indexOf(a)));
+ const state=fixture(),p=draw(state,'osu','ffa'),team=state.later.teams[0],now=p.revealAt+1;
+ const inputs=team.members.map(value=>({value,checked:true})),button={};
+ const card={dataset:{rbRepTeam:'0'},querySelector:()=>button,querySelectorAll:()=>inputs};
+ const panel={querySelectorAll:selector=>selector==='[data-rb-rep-team]'?[card]:[]};
+ const ctx=vm.createContext({state,role:'viewer',discordUser:{participant:team.captain},laterRevealTimer:0,clearTimeout,
+  $:()=>panel,esc:String,serverNow:()=>now,avatar:()=>'',controllerTag:()=>'',gameArtwork:()=>'',formatClock:String,
+  rbSide:(t,i)=>({name:String(i),members:t.teams[i].members}),act:a=>{m.apply(state,a,'viewer',now,()=>0,team.captain);return true;}});
+ vm.runInContext([model,section('function rbRoster(','function rbTeam('),section('function rbMatch(','function rbPhaseStrip('),
+  section('function catalogDrawing(','function assignedPhaseText('),section('const laterRepDraft=','function drawPanel(')].join('\n'),ctx);
+ ctx.renderLaterRound();
+ assert.match(panel.innerHTML,/Máximo 4 por equipo/);
+ assert.doesNotMatch(panel.innerHTML,/<details|Confirma exactamente|modalidades con ese cupo/);
+ inputs.forEach(x=>x.checked=false);inputs[0].onchange();assert(button.disabled);
+ inputs.slice(0,3).forEach(x=>x.checked=true);inputs[2].onchange();assert(!button.disabled);
+ await button.onclick();ctx.renderLaterRound();
+ assert.deepEqual([...p.representatives[0]],team.members.slice(0,3));
+ assert.match(panel.innerHTML,/✓ 3 \/ 4/);
+ assert.match(panel.innerHTML,/FFA de 11 jugadores/);
+});

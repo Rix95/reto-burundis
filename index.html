@@ -366,7 +366,6 @@ body{background:radial-gradient(ellipse at 12% 0%,#38234e 0,transparent 42%),rad
 .rb-scene-finalRandom h2{color:#f6d27a;text-shadow:0 0 22px #e8b95666;letter-spacing:.05em}
 .rb-scene-finalRandom .rb-cinema-groups article{border-color:#d4b0ff;animation:bo5-enter 1.2s cubic-bezier(.2,.8,.2,1) both;--bo5-direction:0}
 
-.rb-format-selection{margin:12px auto 0;padding:10px 12px;max-width:620px;text-align:center;border:1px solid #615779;border-radius:10px;background:#211b35}.rb-format-selection strong{display:block;color:#f0d38c}.rb-format-selection details{margin-top:6px}.rb-format-selection ul{list-style:none;padding:6px 0 0;margin:0;color:#c9c2db}.rb-format-selection li{margin:4px 0}
 @media(max-width:600px){.rb-match.rb-many{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rb-match.rb-many .rb-match-side{padding:10px 6px}.rb-cinema-groups{gap:10px}.rb-cinema-groups .rb-person{width:60px}}
 .rb-prize-stage{background:#1a172a;border:1px solid #5d4f76;border-radius:16px;padding:clamp(15px,3vw,24px);color:#f7f2ff}
 .rb-prize-stage>h2{color:#f5cf78;text-align:center;font-size:clamp(24px,4vw,34px);margin:6px 0 18px}
@@ -1059,6 +1058,7 @@ function betaKey(x){return String(x||'').trim().normalize('NFKC').toLowerCase().
 // Later-phase game pool. Only explicitly supported tournament modes enter the roulette.
 // The organizer can confirm another game's compatibility manually.
 const BETA_GAMES=CATALOG_DEFAULTS;
+function survivalFormat(counts,mode){return counts.join(' vs ')+(mode==='ffa'?' · FFA individual':' · Equipos');}
 function betaRoundSpec(t,teams,size,mode){
  if(!t)throw Error('Fase no disponible.');
  if(t.phase==='survival'){
@@ -1066,7 +1066,7 @@ function betaRoundSpec(t,teams,size,mode){
   if(!t.tie.length&&(!Array.isArray(ids)||ids.length!==3))throw Error('Supervivencia requiere tres equipos.');
   if(!Array.isArray(ids)||ids.length<2||ids.length>3||new Set(ids).size!==ids.length||ids.some(i=>!Number.isInteger(i)||!t.teams[i]||t.teams[i].eliminated))throw Error('Enfrentamiento inválido.');
   const members=ids.map(i=>t.teams[i].members),max=Math.min(...members.map(x=>x.length));if(!Number.isInteger(size)||size<1||size>max)throw Error('Cupo no disponible.');
-  mode=mode||(ids.length===3?'ffa':'duel');if(!['ffa',ids.length===2?'duel':'multi'].includes(mode))throw Error('Modalidad inválida.');return {stage:t.tie.length?'survivalTie':'survival',teams:ids.slice(),size,mode,members,format:ids.map(()=>size).join(' vs ')+(mode==='ffa'?' · FFA individual':' · Equipos')};
+  mode=mode||(ids.length===3?'ffa':'duel');if(!['ffa',ids.length===2?'duel':'multi'].includes(mode))throw Error('Modalidad inválida.');return {stage:t.tie.length?'survivalTie':'survival',teams:ids.slice(),size,mode,members,format:survivalFormat(ids.map(()=>size),mode)};
  }
  if(t.phase==='salvation')return {stage:'salvation',teams:t.remaining.slice(),size:1,mode:'ffa',members:t.remaining.map(n=>[n]),format:t.remaining.length+' jugadores · FFA'};
  if(t.phase==='odd')return {stage:'odd',teams:t.remaining.slice(),size:1,mode:'ffa',members:t.remaining.map(n=>[n]),format:t.remaining.length+' jugadores · FFA'};
@@ -1142,18 +1142,22 @@ function drawOptions(s,t){
 function laterTeamRoster(t,p,team){return (p.stage==='alliances'?t.pairs[team]:t.teams[team]?.members)||[];}
 function canChooseLaterLineup(t,p,team,actor,host){return p.teams.includes(team)&&(host||(p.stage==='alliances'?t.pairs[team]?.includes(actor):t.teams[team]?.captain===actor));}
 function laterLineupOpen(p,now){return Array.isArray(p?.representatives)&&!p.lineupLocked&&now>=p.revealAt&&now<p.lineupDeadline;}
+function flexibleLineup(p){return p.stage==='survival'||p.stage==='survivalTie';}
+function validLaterCount(p,count){return count>=1&&count<=p.size&&(flexibleLineup(p)||count===p.size);}
 function laterMinKeys(s,t,p,team){const members=laterTeamRoster(t,p,team),pads=members.filter(n=>s.controllers[n]===true).length;return Math.max(0,p.size-pads);}
 function validateLaterLineup(s,t,p,team,names){
  const i=p.teams.indexOf(team),rule=p.requirements||gameRule(s,p.gameId),members=laterTeamRoster(t,p,team);
- if(i<0||!Array.isArray(names)||names.length!==p.size||new Set(names).size!==names.length||names.some(n=>!members.includes(n)))throw Error('Selecciona exactamente '+p.size+' representantes distintos de tu equipo.');
+ if(i<0||!Array.isArray(names)||!validLaterCount(p,names.length)||new Set(names).size!==names.length||names.some(n=>!members.includes(n)))throw Error(flexibleLineup(p)?'Elige de 1 a '+p.size+' jugadores distintos de tu equipo.':'Confirma la pareja completa.');
  const keyCount=ns=>ns.filter(n=>s.controllers[n]!==true).length,keys=keyCount(names);
  if(rule.controllerOnly&&keys||keys>rule.maxKeyboardPerTeam)throw Error('La selección no cumple los requisitos de controles.');
  const others=p.teams.reduce((sum,j,k)=>k===i?sum:sum+(p.representatives[k]?.length?keyCount(p.representatives[k]):laterMinKeys(s,t,p,j)),0);
  if(keys+others>rule.maxKeyboard)throw Error('Reserva suficientes controles para los otros equipos.');
 }
 function lockLaterLineups(s,t,p,now){
- if(p.representatives.some(x=>x.length!==p.size))return false;
- p.teams.forEach((team,i)=>validateLaterLineup(s,t,p,team,p.representatives[i]));p.lineupLocked=true;p.lineupClosedAt=now;p.matchReadyAt=now+5000;return true;
+ if(p.representatives.some(x=>!x.length))return false;
+ p.teams.forEach((team,i)=>validateLaterLineup(s,t,p,team,p.representatives[i]));
+ if(flexibleLineup(p))p.format=survivalFormat(p.representatives.map(ns=>ns.length),p.mode);
+ p.lineupLocked=true;p.lineupClosedAt=now;p.matchReadyAt=now+5000;return true;
 }
 function applyLaterLineup(s,t,a,role,actor,now){
  const p=t.pendingRound,team=a.team,i=p?.teams.indexOf(team);
@@ -1164,7 +1168,7 @@ function advanceLaterLineups(s,now=Date.now(),rng){if(prizePending(s))return fal
  const t=s.later,p=t?.pendingRound;if(!Array.isArray(p?.representatives)||p.lineupLocked||now<p.lineupDeadline)return false;
  const before=betaPresentationBefore(t);
  p.automaticRepresentatives=[];
- p.teams.forEach((team,i)=>{if(p.representatives[i].length===p.size)return;
+ p.teams.forEach((team,i)=>{if(p.representatives[i].length)return;
   const pool=betaShuffle(laterTeamRoster(t,p,team),rng),pads=pool.filter(n=>s.controllers[n]===true),keys=pool.filter(n=>s.controllers[n]!==true);
   const chosen=pads.concat(keys).slice(0,p.size);validateLaterLineup(s,t,p,team,chosen);p.representatives[i]=chosen;p.automaticRepresentatives.push(team);
  });
@@ -2392,7 +2396,8 @@ function rbPair(t,i){return {name:'Pareja '+String.fromCharCode(65+i),color:rbCo
 function rbSide(t,i){if(typeof i==='string')return {name:i,color:'#b9a3f2',art:'',members:[i]};return t.phase==='alliances'?rbPair(t,i):rbTeam(t,i);}
 function rbMatch(t,ids,mode,size,game,representatives=null){
  const sides=ids.map((i,k)=>({...rbSide(t,i),...(representatives?.[k]?.length?{members:representatives[k]}:{})}));
- return '<div class="rb-match '+(sides.length>4?'rb-many':'')+'">'+sides.map((side,i)=>'<div class="rb-match-side" style="--rb-color:'+esc(side.color)+'">'+(side.art||'')+'<strong>'+esc(side.name)+'</strong>'+rbRoster(side.members)+(size&&side.members.length>size?'<small>'+size+' representantes</small>':'')+'</div>').join('')+'</div>'+(mode?'<div class="rb-format">'+catalogDrawing(ids.length,size,mode==='ffa')+'<span>'+esc(mode==='ffa'?'FFA individual':ids.map(()=>size).join(' vs '))+'</span></div>':'');
+ const counts=ids.map((_,i)=>representatives?.[i]?.length||size);
+ return '<div class="rb-match '+(sides.length>4?'rb-many':'')+'">'+sides.map((side,i)=>'<div class="rb-match-side" style="--rb-color:'+esc(side.color)+'">'+(side.art||'')+'<strong>'+esc(side.name)+'</strong>'+rbRoster(side.members)+(size&&side.members.length>size?'<small>Máx. '+size+'</small>':'')+'</div>').join('')+'</div>'+(mode?'<div class="rb-format">'+catalogDrawing(ids.length,size,mode==='ffa',counts)+'<span>'+esc(mode==='ffa'?'FFA individual':counts.join(' vs '))+'</span></div>':'');
 }
 function rbPhaseStrip(t){const order=t.short?[[ 'salvation','FFA de Salvación'],['pairs','Alianzas'],['final','Top 4 y BO5']]:[['privilege','Privilegio'],['assembly','Asamblea'],['draft2','Segundo draft'],['survival','Supervivencia'],['salvation','FFA de Salvación'],['final','Top 4 y BO5']],phase=t.phase==='lastSave'?'salvation':['odd','alliances'].includes(t.phase)?'pairs':t.phase,at=order.findIndex(x=>x[0]===phase);
  return '<div class="rb-phase-strip" style="--rb-step-count:'+order.length+'" aria-label="Progreso del torneo">'+order.map(([id,label],i)=>'<div class="'+(i===at?'current':i<at?'complete':'')+'" '+(i===at?'aria-current="step"':'')+'><span>'+(i<at?'✓':i+1)+'</span><small>'+label+'</small></div>').join('')+'</div>';
@@ -2475,20 +2480,20 @@ const laterRepDraft=new Map();
 function rbRepresentatives(t,p,host,me){
  if(!Array.isArray(p.representatives)||p.lineupLocked)return '';
  const now=serverNow(),active=laterLineupOpen(p,now),rule=p.requirements||gameRule(state,p.gameId);
- return '<section class="rb-action"><div class="rb-section-heading"><h3>Selección de representantes</h3><b id="rb-rep-clock" class="rb-rep-timer" role="timer">'+formatClock(p.lineupDeadline-now)+'</b></div><p>Confirma exactamente '+p.size+' por equipo. No se consumen vidas individuales. Al agotarse el tiempo se completarán las selecciones pendientes.</p><div class="rb-representative-grid">'+p.teams.map((team,j)=>{
+ return '<section class="rb-action"><div class="rb-section-heading"><h3>Selección de representantes</h3><b id="rb-rep-clock" class="rb-rep-timer" role="timer">'+formatClock(p.lineupDeadline-now)+'</b></div><p>'+(flexibleLineup(p)?'Máximo '+p.size+' por equipo.':'Confirma la pareja completa.')+'</p><div class="rb-representative-grid">'+p.teams.map((team,j)=>{
   const roster=laterTeamRoster(t,p,team),confirmed=p.representatives[j],can=canChooseLaterLineup(t,p,team,me,host),key=p.id+':'+team;
   const saved=laterRepDraft.get(key),selected=saved?saved.filter(n=>roster.includes(n)):confirmed.length?confirmed:roster.length===p.size?roster:[];
-  const side=rbSide(t,team),checked=selected.length===p.size;
-  return '<article class="rb-representative-card" data-rb-rep-team="'+team+'"><h3>'+esc(side.name)+'</h3>'+(confirmed.length===p.size?'<p class="rb-rep-card-status">✓ Confirmados</p>'+rbRoster(confirmed):'<p class="muted">Pendiente</p>')+(can?'<div class="rb-rep-choices">'+roster.map(n=>'<label class="rb-rep-choice"><input type="checkbox" data-later-rep-name value="'+esc(n)+'" '+(selected.includes(n)?'checked ':'')+(!active||rule.controllerOnly&&state.controllers[n]!==true?'disabled':'')+'>'+avatar(n)+'<strong>'+esc(n)+'</strong>'+controllerTag(n)+'</label>').join('')+'</div><button type="button" data-later-rep-confirm class="primary" '+(!active||!checked?'disabled':'')+'>'+(confirmed.length?'Actualizar representantes':'Confirmar representantes')+'</button>':confirmed.length?'':rbRoster(roster))+'</article>';
+  const side=rbSide(t,team),checked=validLaterCount(p,selected.length);
+  return '<article class="rb-representative-card" data-rb-rep-team="'+team+'"><h3>'+esc(side.name)+'</h3>'+(confirmed.length?'<p class="rb-rep-card-status">✓ '+confirmed.length+' / '+p.size+'</p>'+rbRoster(confirmed):'<p class="muted">Pendiente</p>')+(can?'<div class="rb-rep-choices">'+roster.map(n=>'<label class="rb-rep-choice"><input type="checkbox" data-later-rep-name value="'+esc(n)+'" '+(selected.includes(n)?'checked ':'')+(!active||rule.controllerOnly&&state.controllers[n]!==true?'disabled':'')+'>'+avatar(n)+'<strong>'+esc(n)+'</strong>'+controllerTag(n)+'</label>').join('')+'</div><button type="button" data-later-rep-confirm class="primary" '+(!active||!checked?'disabled':'')+'>'+(confirmed.length?'Actualizar representantes':'Confirmar representantes')+'</button>':confirmed.length?'':rbRoster(roster))+'</article>';
  }).join('')+'</div></section>';
 }
 function bindLaterRepresentatives(el,t,p,send){
  el.querySelectorAll('[data-rb-rep-team]').forEach(card=>{
   const team=Number(card.dataset.rbRepTeam),key=p.id+':'+team,idx=p.teams.indexOf(team),b=card.querySelector('[data-later-rep-confirm]');if(!b)return;
   const inputs=[...card.querySelectorAll('[data-later-rep-name]')],selected=()=>inputs.filter(x=>x.checked).map(x=>x.value);
-  const update=()=>{laterRepDraft.set(key,selected());b.disabled=!laterLineupOpen(state.later?.pendingRound,serverNow())||selected().length!==p.size;};
+  const update=()=>{const names=selected();laterRepDraft.set(key,names);b.disabled=!laterLineupOpen(state.later?.pendingRound,serverNow())||!validLaterCount(p,names.length);};
   inputs.forEach(x=>x.onchange=update);
-  b.onclick=async()=>{const names=selected();if(names.length!==p.size)return;b.disabled=true;if(await send('betaLaterLineup',{roundId:p.id,team,names,original:JSON.stringify(p.representatives[idx])}))laterRepDraft.delete(key);else update();};
+  b.onclick=async()=>{const names=selected();if(!validLaterCount(p,names.length))return;b.disabled=true;if(await send('betaLaterLineup',{roundId:p.id,team,names,original:JSON.stringify(p.representatives[idx])}))laterRepDraft.delete(key);else update();};
  });
 }
 
@@ -2498,7 +2503,7 @@ function renderLaterRound(){
  const opts=items=>items.map(x=>'<option value="'+esc(String(x.value))+'">'+esc(x.label)+'</option>').join(''),select=(id,items)=>'<select id="'+id+'">'+opts(items)+'</select>',btn=(id,label,disabled=false,primary=true)=>'<button type="button" id="'+id+'" '+(primary?'class="primary"':'')+(disabled?' disabled':'')+'>'+label+'</button>',bind=(id,fn)=>{if($(id))$(id).onclick=fn;};
  if(p){
   const now=serverNow(),revealing=now<p.revealAt,selecting=Array.isArray(p.representatives)&&!p.lineupLocked,presenting=p.lineupLocked&&now<p.matchReadyAt,canResult=!revealing&&!selecting&&!presenting;
-  el.innerHTML='<div class="rb-stage"><div class="rb-eyebrow">RONDA '+(t.history.length+1)+' <span>'+ (revealing?'SORTEO':selecting?'REPRESENTANTES':presenting?'PRESENTACIÓN':'EN JUEGO')+'</span></div><h2 class="rb-game-title">'+esc(revealing?'Girando la ruleta…':p.game)+'</h2>'+(revealing?'':gameArtwork(p.gameId))+(canResult?'<div class="rb-live-indicator" aria-label="Partida en progreso"><i></i><i></i><i></i></div>':'')+rbMatch(t,p.teams,revealing?null:p.mode,revealing?0:p.size,revealing?null:p.game,p.representatives)+(!revealing&&Array.isArray(p.formatCandidates)?'<div class="rb-format-selection"><strong>'+(p.formatPolicy==='host-override'?'Formato ajustado por el organizador: ':p.formatPolicy==='max-capacity'?'Cupo máximo compatible: ':'Formato sorteado: ')+esc(p.format)+'</strong><details><summary>'+p.formatCandidates.length+(p.formatPolicy==='max-capacity'?' modalidades con ese cupo':' formatos compatibles en la ruleta')+'</summary><ul>'+p.formatCandidates.map(f=>'<li>'+esc(f.format)+(f.size===p.size&&f.mode===p.mode?' · Seleccionado':'')+'</li>').join('')+'</ul></details></div>':'')+'</div>'+(!revealing&&selecting?rbRepresentatives(t,p,host,discordUser?.participant):'')+(canResult&&host?'<div class="rb-action"><div class="rb-section-heading"><h3>Registrar resultado</h3></div><div class="rb-result-options">'+p.teams.map(i=>'<label class="rb-radio-card"><input type="radio" name="rb-result" value="'+esc(String(i))+'"><span>'+esc(teamName(i))+'</span></label>').join('')+'</div><div class="bar">'+btn('later-result-confirm',p.stage==='odd'?'Confirmar eliminación':'Confirmar ganador',true)+btn('later-cancel','Cancelar ronda',false,false)+'</div></div>':'');
+  el.innerHTML='<div class="rb-stage"><div class="rb-eyebrow">RONDA '+(t.history.length+1)+' <span>'+ (revealing?'SORTEO':selecting?'REPRESENTANTES':presenting?'PRESENTACIÓN':'EN JUEGO')+'</span></div><h2 class="rb-game-title">'+esc(revealing?'Girando la ruleta…':p.game)+'</h2>'+(revealing?'':gameArtwork(p.gameId))+(canResult?'<div class="rb-live-indicator" aria-label="Partida en progreso"><i></i><i></i><i></i></div>':'')+rbMatch(t,p.teams,revealing?null:p.mode,revealing?0:p.size,revealing?null:p.game,p.representatives)+'</div>'+(!revealing&&selecting?rbRepresentatives(t,p,host,discordUser?.participant):'')+(canResult&&host?'<div class="rb-action"><div class="rb-section-heading"><h3>Registrar resultado</h3></div><div class="rb-result-options">'+p.teams.map(i=>'<label class="rb-radio-card"><input type="radio" name="rb-result" value="'+esc(String(i))+'"><span>'+esc(teamName(i))+'</span></label>').join('')+'</div><div class="bar">'+btn('later-result-confirm',p.stage==='odd'?'Confirmar eliminación':'Confirmar ganador',true)+btn('later-cancel','Cancelar ronda',false,false)+'</div></div>':'');
   if(host&&!revealing){
    const choices=survivalOverrideOptions(state,now);
    if(choices.length){
@@ -2743,9 +2748,10 @@ function catalogPhaseFlow(){
  ];
  return phases.map(([phase,count,size,detail])=>'<div><strong>'+catalogLabels[phase]+'</strong>'+catalogDrawing(count,size,phase==='salvation'||phase==='top4')+'<small>'+detail+'</small></div>').join('');
 }
-function catalogDrawing(count,size,ffa=false){
- const colors=['#5ca9ed','#f77998','#70d8ab','#f0d37a'],width=160,total=count*size,cols=ffa?Math.min(8,total):count,rows=ffa?Math.ceil(total/cols):1,height=ffa?rows*25+8:44;
- return '<svg class="catalog-drawing" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+(ffa?'FFA de '+total+' jugadores':count+' equipos de '+size)+'">'+(ffa?Array.from({length:total},(_,i)=>{const x=width/cols*(i%cols+.5),y=Math.floor(i/cols)*25+4;return '<g transform="translate('+x+' '+y+')" fill="'+colors[Math.floor(i/size)%4]+'"><circle cy="4" r="3.5"/><path d="M-3 9h6v10h-6z M-5 10h10v3h-10z"/></g>';}).join(''):Array.from({length:count},(_,i)=>{const x=width/count*(i+.5),color=colors[i%4];return '<g transform="translate('+x+' 7)"><rect x="'+(-width/count/2+2)+'" y="-3" width="'+(width/count-4)+'" height="32" rx="5" fill="'+color+'" fill-opacity=".12" stroke="'+color+'" stroke-opacity=".5"/>'+Array.from({length:size},(_,j)=>{const px=(j-(size-1)/2)*Math.min(14,(width/count-8)/Math.max(1,size));return '<g transform="translate('+px+' 0)" fill="'+color+'"><circle cy="5" r="3.5"/><path d="M-3 10h6v10h-6z M-4 11h8v3h-8z"/></g>';}).join('')+'</g>';}).join(''))+'</svg>';
+function catalogDrawing(count,size,ffa=false,counts=Array(count).fill(size)){
+ const players=counts.flatMap((n,i)=>Array(n).fill(i));
+ const colors=['#5ca9ed','#f77998','#70d8ab','#f0d37a'],width=160,total=players.length,cols=ffa?Math.min(8,total):count,rows=ffa?Math.ceil(total/cols):1,height=ffa?rows*25+8:44;
+ return '<svg class="catalog-drawing" viewBox="0 0 '+width+' '+height+'" role="img" aria-label="'+(ffa?'FFA de '+total+' jugadores':counts.join(' vs '))+'">'+(ffa?players.map((team,i)=>{const x=width/cols*(i%cols+.5),y=Math.floor(i/cols)*25+4;return '<g transform="translate('+x+' '+y+')" fill="'+colors[team%4]+'"><circle cy="4" r="3.5"/><path d="M-3 9h6v10h-6z M-5 10h10v3h-10z"/></g>';}).join(''):counts.map((n,i)=>{const x=width/count*(i+.5),color=colors[i%4];return '<g transform="translate('+x+' 7)"><rect x="'+(-width/count/2+2)+'" y="-3" width="'+(width/count-4)+'" height="32" rx="5" fill="'+color+'" fill-opacity=".12" stroke="'+color+'" stroke-opacity=".5"/>'+Array.from({length:n},(_,j)=>{const px=(j-(n-1)/2)*Math.min(14,(width/count-8)/Math.max(1,n));return '<g transform="translate('+px+' 0)" fill="'+color+'"><circle cy="5" r="3.5"/><path d="M-3 10h6v10h-6z M-4 11h8v3h-8z"/></g>';}).join('')+'</g>';}).join(''))+'</svg>';
 }
 function assignedPhaseText(game){
  const names=game.phases.filter(id=>CATALOG_PHASES.includes(id)).map(id=>catalogLabels[id]);
