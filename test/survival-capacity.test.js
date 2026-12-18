@@ -16,17 +16,18 @@ function select(s,mode,size){
 }
 test('Tetris admits configured three-team formats when total capacity permits',()=>{
  const s=fixture();assert.equal(m.gameRule(s,id).maxPlayers,9);
- assert.deepEqual(m.drawOptions(s,s.later).find(x=>x.game.id===id).formats.map(f=>[f.mode,f.size]),[['ffa',1],['multi',2],['multi',3]]);
+ assert.deepEqual(m.drawOptions(s,s.later).find(x=>x.game.id===id).formats.map(f=>[f.mode,f.size]),[['multi',3]]);
  m.upgradeState(s);assert.equal(s.gameRules[id].maxPlayers,9);
- const p=select(s,'multi',2);assert.equal(p.size,2);assert.equal(p.requirements.maxPlayers,9);assert.equal(p.formatCandidates.length,3);
+ const p=select(s,'multi',3);assert.equal(p.size,3);assert.equal(p.requirements.maxPlayers,9);assert.equal(p.formatCandidates.length,1);
  for(let i=0;i<3;i++){
-  const team=s.later.teams[i];m.apply(s,{type:'betaLaterLineup',roundId:p.id,team:i,names:team.members.slice(0,2),rev:s.rev},'viewer',p.revealAt+1,()=>0,team.captain);
+  const team=s.later.teams[i];m.apply(s,{type:'betaLaterLineup',roundId:p.id,team:i,names:team.members.slice(0,3),rev:s.rev},'viewer',p.revealAt+1,()=>0,team.captain);
  }
- assert(p.lineupLocked);assert.deepEqual(p.representatives.map(x=>x.length),[2,2,2]);
+ assert(p.lineupLocked);assert.deepEqual(p.representatives.map(x=>x.length),[3,3,3]);
 });
-test('survival remains random; a legitimate one-player FFA and larger real-team formats are all eligible',()=>{
- for(const [mode,size] of [['ffa',1],['multi',2],['multi',3]]){
-  const s=fixture(),p=select(s,mode,size);assert.equal(p.size,size);assert.equal(p.mode,mode);assert.deepEqual(p.formatCandidates.map(f=>[f.mode,f.size]),[['ffa',1],['multi',2],['multi',3]]);
+test('survival randomizes only equally large valid modalities, never a smaller capacity',()=>{
+ for(const mode of ['multi','ffa']){
+  const s=fixture();s.catalogRules[id].ffa=9;
+  const p=select(s,mode,3);assert.equal(p.size,3);assert.equal(p.mode,mode);assert.equal(p.formatPolicy,'max-capacity');assert.deepEqual(p.formatCandidates.map(f=>[f.mode,f.size]),[['multi',3],['ffa',3]]);
  }
 });
 test('catalog save keeps configured maximum independent of exact team formats',()=>{
@@ -44,14 +45,14 @@ test('controller and FFA-only hard limits are still enforced',()=>{
  assert.deepEqual(m.drawOptions(t,t.later).find(x=>x.game.id===id).formats.map(f=>f.size),[1]);
 });
 
-test('Wheel: eight-player cap divided among three teams permits 1 or 2, never 3',()=>{
+test('Wheel: eight-player cap divided among three teams selects 2, never 1 or 3',()=>{
  const s=fixture(),wheel='jackbox-spin-the-wheel';
  s.catalogRules[wheel]={phases:['survival'],explicitPhases:true,review:false,duel:[],multi:[{teams:3,size:2},{teams:3,size:3}],ffa:8};
  s.gameRules[wheel]={maxPlayers:8};
  const options=()=>m.drawOptions(s,s.later).find(x=>x.game.id===wheel)?.formats.map(f=>[f.mode,f.size]);
- assert.deepEqual(options(),[['ffa',1],['multi',2],['ffa',2]]);
+ assert.deepEqual(options(),[['multi',2],['ffa',2]]);
  m.upgradeState(s);assert.equal(s.gameRules[wheel].maxPlayers,8);
- s.catalogRules[wheel].multi=[{teams:3,size:3}];assert.deepEqual(options(),[['ffa',1],['ffa',2]]);
+ s.catalogRules[wheel].multi=[{teams:3,size:3}];assert.deepEqual(options(),[['ffa',2]]);
  s.catalogRules[wheel].ffa=0;assert.equal(options(),undefined);
 });
 test('floor formula is consistent for every tournament-sized total and number of teams',()=>{
