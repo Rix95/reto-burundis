@@ -77,3 +77,14 @@ test('An already started match stays in place during calendar migration',()=>{
  assert.equal(currentDay(s),null);
  assert.throws(()=>act('groupRoulette'));
 });
+
+test('a revealed game remains retired after deleting an unlocked group fixture',()=>{
+ const {s,act,advance}=setup();
+ act('groupRoulette',{day:1,lane:1});
+ const r=s.groups.rounds.at(-1),chosen=r.gameId;advance(9000);
+ act('removeRound',{index:s.groups.rounds.length-1,id:r.id});
+ assert(s.drawnGames.some(g=>g.id===chosen));
+ act('groupRoulette',{day:1,lane:1});
+ assert.notEqual(s.groups.rounds.at(-1).gameId,chosen);
+ assert(!s.groups.rounds.at(-1).roulette.candidates.includes(chosen));
+});
