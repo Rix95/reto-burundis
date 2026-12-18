@@ -20,16 +20,17 @@ test('group ceremony precedes gifts; viewers cannot act for other participants',
  turn(s,'prizeConfirm',{choice:'original'},end+12000,'viewer','THT');turn(s,'prizeNext',{},end+12001,'viewer','THT');
  assert(!m.prizePending(s));assert.deepEqual(s.prizes.awards.map(x=>x.name),['Game A','Game B']);
 });
-test('Catafixia is one shared free alternative pool; original is kept until the player chooses',()=>{
+test('Catafixia is shared and both revealed gifts are permanently retired at confirmation',()=>{
  const s=m.initial();enable(s,'groups',['Group gift']);enable(s,'survival',['Survival gift']);enable(s,'catafixia',['Shared gift','Shared gift 2']);
  m.queuePrizes(s,'groups',['Rix']);m.queuePrizes(s,'survival',['THT']);
  turn(s,'prizeSpin');m.advancePrizeReveal(s,6500);turn(s,'prizeCata',{},6500);
  assert(!JSON.stringify(m.publicTournamentState(s).prizes).includes('Shared gift'));assert.throws(()=>turn(s,'prizeConfirm',{choice:'catafixia'},6501));
  m.advancePrizeReveal(s,8300);assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift');
- turn(s,'prizeConfirm',{choice:'catafixia'},8300);assert(s.prizes.inventory.some(x=>x.name==='Group gift'));assert(!s.prizes.inventory.some(x=>x.name==='Shared gift'));turn(s,'prizeNext',{},8301);
+ turn(s,'prizeConfirm',{choice:'catafixia'},8300);assert(!s.prizes.inventory.some(x=>x.name==='Group gift'));assert(s.prizes.retired.some(x=>x.name==='Group gift'&&!x.awarded));assert(!s.prizes.inventory.some(x=>x.name==='Shared gift'));turn(s,'prizeNext',{},8301);
  turn(s,'prizeSpin',{},9000);m.advancePrizeReveal(s,14500);turn(s,'prizeCata',{},14500);m.advancePrizeReveal(s,16300);
- assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift 2');turn(s,'prizeConfirm',{choice:'original'},16300);assert(s.prizes.inventory.some(x=>x.name==='Shared gift 2'));
+ assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift 2');turn(s,'prizeConfirm',{choice:'original'},16300);assert(!s.prizes.inventory.some(x=>x.name==='Shared gift 2'));assert(s.prizes.retired.some(x=>x.name==='Shared gift 2'&&!x.awarded));
  turn(s,'prizeNext',{},16301);assert(!m.prizePending(s));assert(!m.queuePrizes(s,'groups',['Rix']));
+ assert.throws(()=>send(s,'prizeAdd',{category:'catafixia',name:'GROUP GIFT'}),/reveló/);assert.equal(m.publicTournamentState(s).prizes.retired,undefined);
 });
 test('survival elimination pauses next phase and defers its introductory cinematic until all gifts are confirmed',()=>{
  const s=m.initial(),ns=s.players.slice(0,12);enable(s,'survival',['A','B','C','D']);

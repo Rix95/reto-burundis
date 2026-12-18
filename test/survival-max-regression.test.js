@@ -51,3 +51,29 @@ test('administrator can adjust existing revealed unlocked round in place; not lo
  assert.equal(m.survivalRoundAdjustment(s,now),null);
  p.size=1;p.lineupLocked=true;assert.equal(m.survivalRoundAdjustment(s,now),null);assert.throws(()=>m.apply(s,{type:'betaSurvivalMax',roundId:p.id,rev:s.rev},'host',now,()=>0));
 });
+test('live administrator override works before result even after lineups lock, and preserves game and lives',()=>{
+ const s=fixture([0,1]),p=draw(s,'duck-game','duel'),oldId=p.id,now=p.revealAt+100;
+ const live=(args,role='host',at=now)=>m.apply(s,{type:'betaSurvivalOverride',rev:s.rev,roundId:p.id,...args},role,at,()=>0,s.later.teams[0].captain);
+ assert.equal(m.survivalOverrideOptions(s,p.revealAt-1).length,0);
+ assert.throws(()=>live({mode:'duel',size:2},'viewer'));
+ assert.throws(()=>live({mode:'duel',size:5}));
+ for(const team of p.teams)m.apply(s,{type:'betaLaterLineup',roundId:p.id,team,names:s.later.teams[team].members,rev:s.rev},'host',now,()=>0);
+ assert(p.lineupLocked);assert(s.later.presentation);
+ const before=s.later.teams.map(t=>t.lives);
+ live({mode:'duel',size:2},'host',now+1);
+ assert.equal(p.gameId,'duck-game');assert.equal(p.size,2);assert.equal(p.formatPolicy,'host-override');assert(!p.lineupLocked);assert.notEqual(oldId,p.id);assert.equal(p.lineupDeadline,now+1+m.LINEUP_MS);assert.deepEqual(p.representatives,[[],[]]);assert.deepEqual(s.later.teams.map(t=>t.lives),before);assert.equal(s.later.history.length,0);assert.equal(s.later.presentation,undefined);
+ assert.throws(()=>live({roundId:oldId,mode:'duel',size:4}));
+ for(const team of p.teams)m.apply(s,{type:'betaLaterLineup',roundId:p.id,team,names:s.later.teams[team].members.slice(0,2),rev:s.rev},'host',now+2,()=>0);
+ m.apply(s,{type:'betaSurvival',winner:0,rev:s.rev},'host',now+10000,()=>0);
+ assert.equal(s.later.history.length,1);assert.throws(()=>live({mode:'duel',size:4},'host',now+20000));
+});
+test('cancelling a revealed game does not make it eligible again, even for a tie break',()=>{
+ const s=fixture([0,1]),p=draw(s,'duck-game','duel'),now=p.revealAt+100;
+ m.apply(s,{type:'betaCancelGame',rev:s.rev},'host',now,()=>0);
+ assert(!m.drawOptions(s,s.later).some(x=>x.game.id==='duck-game'));
+ assert(m.catalogUsed(s,m.gameById('duck-game',s)));
+ assert(s.drawnGames.some(x=>x.id==='duck-game'));
+ const options=m.drawOptions(s,s.later);for(const {game} of options)s.drawnGames.push({id:game.id,name:game.name});
+ assert.equal(m.drawOptions(s,s.later).length,0);
+ assert.throws(()=>m.apply(s,{type:'betaSelectGame',roulette:true,rev:s.rev},'host',now+1,()=>0));
+});
