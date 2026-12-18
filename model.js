@@ -24,6 +24,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'liars-dice',name:"Liar's Dice",size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'overthrow',name:'Overthrow (Dota 2)',size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'move-or-die',name:'Move or Die',size:1,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
+ {id:'pummel-party',name:'Pummel Party',size:2,duel:[],ffa:0,multi:[],phases:[],review:true},
  {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
  {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
  {id:'final-chess',name:'Ajedrez',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
@@ -38,8 +39,8 @@ const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','backgammon','damas inglesas','da
 function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')return 'backgammon';if(/^(super )?smash bros\.? melee$/.test(key))return 'super smash bros. melee';return key;}
 function catalogGames(s){
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
- const customExclusiveNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalExclusiveKey(g.name)));
- return [...CATALOG_DEFAULTS.filter(g=>!FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(g.name))||!customExclusiveNames.has(finalExclusiveKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
+ const customNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalExclusiveKey(g.name)));
+ return [...CATALOG_DEFAULTS.filter(g=>!(g.id==='pummel-party'||FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(g.name)))||!customNames.has(finalExclusiveKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
   if(FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
   // Preserve effective eligibility for older catalogs, including implicit Top 4 access.
