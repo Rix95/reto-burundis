@@ -14,14 +14,16 @@ function lineupFixture(stage='survival'){
  const t=s.later={phase:'survival',history:[],teams,tie:[],remaining:[],pairs:[],finalists:[],pendingRound:{id:42,stage,teams:[0,1,2],game:'Test',gameId:'fixture',format:'2v2v2',revealAt:1000,size:2,representatives:[[],[],[]],requirements:{controllerOnly:false,maxKeyboardPerTeam:2,maxKeyboard:6},lineupDeadline:121000,lineupLocked:false}};
  return {s,t,p:t.pendingRound};
 }
-test('captains select exact-size representatives, independent submissions and expiry lock the match',()=>{
+test('captains select up to the maximum, independent submissions and expiry lock the match',()=>{
  const {s,t,p}=lineupFixture(),rev=s.rev;
  const choice=(team,names,actor,now=2000,revision=s.rev)=>send(s,'betaLaterLineup',{roundId:p.id,team,names,original:'[]',rev:revision},now,'viewer',actor);
  assert.throws(()=>choice(0,t.teams[0].members.slice(0,2),t.teams[1].captain));
  assert.throws(()=>choice(0,[t.teams[0].captain,t.teams[0].captain],t.teams[0].captain));
- assert.throws(()=>choice(0,t.teams[0].members.slice(0,1),t.teams[0].captain));
+ assert.throws(()=>choice(0,[],t.teams[0].captain));
+ assert.throws(()=>choice(0,t.teams[0].members,t.teams[0].captain));
+ assert.throws(()=>choice(0,[t.teams[1].captain],t.teams[0].captain));
  assert.throws(()=>send(s,'betaSurvival',{winner:0},2000));
- const selected=t.teams[0].members.slice(1);
+ const selected=t.teams[0].members.slice(1,2);
  choice(0,selected,t.teams[0].captain);
  choice(1,t.teams[1].members.slice(1),t.teams[1].captain,2000,rev);
  assert.throws(()=>choice(0,t.teams[0].members.slice(0,2),t.teams[0].captain,2000,rev));
@@ -32,6 +34,7 @@ test('captains select exact-size representatives, independent submissions and ex
 });
 test('alliance partners may confirm their pair but cannot confirm another pair',()=>{
  const {s,t,p}=lineupFixture('alliances');t.phase='alliances';t.pairs=t.teams.map(x=>x.members.slice(0,2));p.teams=[0,1];p.representatives=[[],[]];const n=t.pairs[0];
+ assert.throws(()=>send(s,'betaLaterLineup',{roundId:p.id,team:0,names:[n[0]]},2000,'viewer',n[1]));
  assert.throws(()=>send(s,'betaLaterLineup',{roundId:p.id,team:1,names:t.pairs[1]},2000,'viewer',n[1]));
  send(s,'betaLaterLineup',{roundId:p.id,team:0,names:n},2000,'viewer',n[1]);assert.deepEqual(p.representatives[0],n);
  send(s,'betaLaterLineup',{roundId:p.id,team:1,names:t.pairs[1]},2000,'viewer',t.pairs[1][0]);assert(p.lineupLocked);
