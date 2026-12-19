@@ -34,11 +34,12 @@ test('SpeedRunners physical cap applies even to legacy inflated catalogue and ru
  const s=fixture();s.catalogRules={speedrunners:{ffa:12}};assert.equal(m.gameRule(s,'speedrunners').maxPlayers,4);
  s.gameRules.speedrunners={maxPlayers:3};assert.equal(m.gameRule(s,'speedrunners').maxPlayers,3);
 });
-test('the roster, FFA limit, enabled modes and keyboard limits remain hard constraints',()=>{
+test('prefer playable sizes without losing the only enabled mode to a keyboard limit',()=>{
  const s=fixture([0,1]);s.later.teams[1].members.pop();assert(formats(s,'duck-game').every(f=>f.size===3));
  s.gameRules['duck-game']={maxPlayers:4};assert(formats(s,'duck-game').every(f=>f.size===2));
  s.gameRules['duck-game'].maxKeyboardPerTeam=1;assert.deepEqual(formats(s,'duck-game').map(x=>[x.mode,x.size]),[['ffa',1]]);
- s.catalogRules={'duck-game':{ffa:0,duel:[2,4]}};assert.equal(formats(s,'duck-game'),undefined);
+ s.catalogRules={'duck-game':{ffa:0,duel:[2,4]}};assert.deepEqual(formats(s,'duck-game').map(x=>[x.mode,x.size]),[['duel',2]]);
+ s.gameRules['duck-game'].maxPlayers=3;assert.equal(formats(s,'duck-game'),undefined);
 });
 test('administrator can adjust existing revealed unlocked round in place; not locked or stale rounds',()=>{
  const s=fixture([0,1]),p=draw(s,'duck-game','duel'),rev=s.rev,oldId=p.id,now=p.revealAt+100;
