@@ -447,6 +447,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'liars-dice',name:"Liar's Dice",size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'overthrow',name:'Overthrow (Dota 2)',size:2,duel:[],ffa:0,phases:['groups','survival'],review:true},
  {id:'move-or-die',name:'Move or Die',size:1,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
+ {id:'hidden-in-plain-sight',name:'Hidden in Plain Sight',size:2,duel:[],ffa:0,multi:[],phases:[],review:true,controllerOnly:true},
  {id:'pummel-party',name:'Pummel Party',size:2,duel:[],ffa:0,multi:[],phases:[],review:true},
  {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
  {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
@@ -463,7 +464,10 @@ function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')re
 function catalogGames(s){
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
  const customNames=new Set(custom.filter(g=>!s?.removedGames?.includes(g.id)).map(g=>finalExclusiveKey(g.name)));
- return [...CATALOG_DEFAULTS.filter(g=>!(g.id==='pummel-party'||FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(g.name)))||!customNames.has(finalExclusiveKey(g.name))),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
+ // Keep an organizer's existing copy when a game joins the built-in catalog.
+ const useCustom=g=>customNames.has(finalExclusiveKey(g.name))&&
+  (g.id==='pummel-party'||g.id==='hidden-in-plain-sight'||FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(g.name)));
+ return [...CATALOG_DEFAULTS.filter(g=>!useCustom(g)),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
   if(FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
   // Preserve effective eligibility for older catalogs, including implicit Top 4 access.
@@ -477,11 +481,13 @@ function catalogGames(s){
 }
 function gameById(id,s){return catalogGames(s).find(g=>g.id===id);}
 // Verified PC player limits. A catalog override can restrict these titles, but cannot create more player slots.
-const VERIFIED_GAME_CAPS=Object.freeze({'speedrunners':4,'duck-game':8,'shellshock-live':8});
+const VERIFIED_GAME_CAPS=Object.freeze({'speedrunners':4,'duck-game':8,'shellshock-live':8,'hidden-in-plain-sight':8});
 function hardGameCap(id){return VERIFIED_GAME_CAPS[id]??16;}
-function inferredGameMax(g){return Math.min(hardGameCap(g?.id),Math.max(2,g?.ffa||0,...(g?.duel||[]).map(size=>2*size),...(g?.multi||[]).map(x=>x.teams*x.size)));}
+function inferredGameMax(g){
+ if(g?.id==='hidden-in-plain-sight'&&!g.ffa&&!g.duel?.length&&!g.multi?.length)return hardGameCap(g.id);
+ return Math.min(hardGameCap(g?.id),Math.max(2,g?.ffa||0,...(g?.duel||[]).map(size=>2*size),...(g?.multi||[]).map(x=>x.teams*x.size)));}
 // An explicitly configured total is a hard ceiling, not a minimum implied by checked formats.
-function gameRule(s,id){const rule=s.gameRules?.[id],g=gameById(id,s);return {roulette:rule?.roulette!==false,once:true,maxPlayers:Math.min(hardGameCap(id),rule?.maxPlayers??inferredGameMax(g)),maxKeyboard:rule?.maxKeyboard??16,maxKeyboardPerTeam:rule?.maxKeyboardPerTeam??16,controllerOnly:rule?.controllerOnly===true};}
+function gameRule(s,id){const rule=s.gameRules?.[id],g=gameById(id,s);return {roulette:rule?.roulette!==false,once:true,maxPlayers:Math.min(hardGameCap(id),rule?.maxPlayers??inferredGameMax(g)),maxKeyboard:rule?.maxKeyboard??16,maxKeyboardPerTeam:rule?.maxKeyboardPerTeam??16,controllerOnly:(rule?.controllerOnly??g?.controllerOnly)===true};}
 function perTeamGameCap(rule,count){return count>0?Math.floor(rule.maxPlayers/count):0;}
 function gameDrawKey(name){return finalTitleKey(name);}
 function recordGameDraw(s,g){if(!g?.id&&!g?.name)return;const seen=s.drawnGames||(s.drawnGames=[]);if(!seen.some(x=>x.id===g.id||gameDrawKey(x.name)&&gameDrawKey(x.name)===gameDrawKey(g.name)))seen.push({id:g.id||null,name:g.name||''});}
