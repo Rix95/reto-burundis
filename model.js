@@ -764,6 +764,11 @@ function drawOptions(s,t){
  const specs=rouletteSpecs(t);
  if(!specs.length)return [];
  const stage=specs[0].stage,phase=stage==='alliances'&&t.short?'shortPairs':['odd','survivalTie'].includes(stage)?'survival':stage;
+ // Top 4 is the last FFA phase. Its identical remaining slots must not
+ // compete with the current draw when there are fewer titles than rounds.
+ if(stage==='top4'){
+  return finalGames(s,finalState(t),false,specs[0].teams.length).map(game=>({game,formats:specs}));
+ }
  const base=catalogAllocation(s,null,stage),fresh=[];
  for(const game of catalogGames(s)){
   if(!catalogPhase(game,phase)||!gameRule(s,game.id).roulette)continue;
@@ -830,7 +835,7 @@ function betaSelectRound(s,t,a,now,rng){
  if(t.pendingRound)throw Error('Primero termina o cancela la ronda actual.');
  if(!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
  const options=drawOptions(s,t);
- if(!options.length)throw Error('No quedan juegos compatibles sin afectar las reservas.');
+ if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para este FFA del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
  // One equal sector per title, then a uniform draw among eligible modalities (maximal capacity in Supervivencia).
  const {game,formats}=options[chooseIndex(rng,options.length)],spec=formats[chooseIndex(rng,formats.length)];
  t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt:now+ROULETTE_MS,candidates:options.map(x=>x.game.name)};
@@ -877,6 +882,18 @@ function uniqueFinalPrefix(picks,catalog){
  }
  return prefix;
 }
+function topFourExclusion(s,g,size){
+ if(g.seed)return 'Clasificación de capitanes';
+ if(catalogUsed(s,g))return 'Ya sorteado o jugado';
+ if(g.review)return 'Modalidad pendiente de confirmar';
+ if(g.id==='pubg')return 'Exclusivo de Grupos y Salvación';
+ if(!catalogPhase(g,'top4'))return g.phases.length===1&&g.phases[0]==='final'?'Exclusivo de la Gran Final':'Top 4 desactivado';
+ const rule=gameRule(s,g.id);
+ if(!rule.roulette)return 'Fuera de la ruleta';
+ if(!g.ffa)return 'FFA desactivado';
+ if(!catalogMode(g,'ffa',size,1)||rule.maxPlayers<size)return 'Cupo insuficiente para '+size+' jugadores';
+ return '';
+}
 function finalGames(s,f,duel,size=4){
  const catalog=catalogGames(s);
  if(duel){
@@ -887,7 +904,8 @@ function finalGames(s,f,duel,size=4){
    ids.add(g.id);titles.add(title);return true;
   });
  }
- return catalog.filter(g=>catalogPhase(g,'top4')&&g.ffa>=size&&!catalogUsed(s,g)&&![...f.rounds,...f.ties].some(r=>r.id===g.id));
+ const used=new Set([...f.rounds,...f.ties].map(r=>r.id));
+ return catalog.filter(g=>!used.has(g.id)&&!topFourExclusion(s,g,size));
 }
 function applyFinal(s,a,host,actor,rng,now){
  const t=s.later,f=finalState(t),{table,tied}=finalTable(t,f);

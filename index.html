@@ -1187,6 +1187,11 @@ function drawOptions(s,t){
  const specs=rouletteSpecs(t);
  if(!specs.length)return [];
  const stage=specs[0].stage,phase=stage==='alliances'&&t.short?'shortPairs':['odd','survivalTie'].includes(stage)?'survival':stage;
+ // Top 4 is the last FFA phase. Its identical remaining slots must not
+ // compete with the current draw when there are fewer titles than rounds.
+ if(stage==='top4'){
+  return finalGames(s,finalState(t),false,specs[0].teams.length).map(game=>({game,formats:specs}));
+ }
  const base=catalogAllocation(s,null,stage),fresh=[];
  for(const game of catalogGames(s)){
   if(!catalogPhase(game,phase)||!gameRule(s,game.id).roulette)continue;
@@ -1253,7 +1258,7 @@ function betaSelectRound(s,t,a,now,rng){
  if(t.pendingRound)throw Error('Primero termina o cancela la ronda actual.');
  if(!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
  const options=drawOptions(s,t);
- if(!options.length)throw Error('No quedan juegos compatibles sin afectar las reservas.');
+ if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para este FFA del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
  // One equal sector per title, then a uniform draw among eligible modalities (maximal capacity in Supervivencia).
  const {game,formats}=options[chooseIndex(rng,options.length)],spec=formats[chooseIndex(rng,formats.length)];
  t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt:now+ROULETTE_MS,candidates:options.map(x=>x.game.name)};
@@ -1300,6 +1305,18 @@ function uniqueFinalPrefix(picks,catalog){
  }
  return prefix;
 }
+function topFourExclusion(s,g,size){
+ if(g.seed)return 'Clasificación de capitanes';
+ if(catalogUsed(s,g))return 'Ya sorteado o jugado';
+ if(g.review)return 'Modalidad pendiente de confirmar';
+ if(g.id==='pubg')return 'Exclusivo de Grupos y Salvación';
+ if(!catalogPhase(g,'top4'))return g.phases.length===1&&g.phases[0]==='final'?'Exclusivo de la Gran Final':'Top 4 desactivado';
+ const rule=gameRule(s,g.id);
+ if(!rule.roulette)return 'Fuera de la ruleta';
+ if(!g.ffa)return 'FFA desactivado';
+ if(!catalogMode(g,'ffa',size,1)||rule.maxPlayers<size)return 'Cupo insuficiente para '+size+' jugadores';
+ return '';
+}
 function finalGames(s,f,duel,size=4){
  const catalog=catalogGames(s);
  if(duel){
@@ -1310,7 +1327,8 @@ function finalGames(s,f,duel,size=4){
    ids.add(g.id);titles.add(title);return true;
   });
  }
- return catalog.filter(g=>catalogPhase(g,'top4')&&g.ffa>=size&&!catalogUsed(s,g)&&![...f.rounds,...f.ties].some(r=>r.id===g.id));
+ const used=new Set([...f.rounds,...f.ties].map(r=>r.id));
+ return catalog.filter(g=>!used.has(g.id)&&!topFourExclusion(s,g,size));
 }
 function applyFinal(s,a,host,actor,rng,now){
  const t=s.later,f=finalState(t),{table,tied}=finalTable(t,f);
@@ -2705,6 +2723,24 @@ function renderPrizePhase(el){
  if(wheel&&d){const end=2520-d.index*360/d.slots;if(drawing&&wheel.animate&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){const animation=wheel.animate([{transform:'rotate(0deg)'},{transform:'rotate('+end+'deg)'}],{duration:PRIZE_SPIN_MS,easing:'cubic-bezier(.11,.62,.18,1)',fill:'forwards'});animation.currentTime=Math.max(0,Math.min(PRIZE_SPIN_MS,serverNow()-d.startedAt));}else if(!drawing)wheel.style.transform='rotate('+end+'deg)';}
 }
 
+function topFourDrawPanel(s,t,host,players,remaining){
+ const options=drawOptions(s,t);
+ const wheel=options.length?drawPanel(options,host):'';
+ if(options.length>=remaining)return wheel;
+ if(!host)return wheel||'<p class="rb-notice">Esperando que el organizador habilite otro juego para el Top 4.</p>';
+ const missing=remaining-options.length;
+ const reasons=new Map();
+ for(const game of catalogGames(s)){
+  const reason=topFourExclusion(s,game,players);
+  if(!reason)continue;
+  if(!reasons.has(reason))reasons.set(reason,[]);
+  reasons.get(reason).push(esc(game.name));
+ }
+ const notice=missing===1?'Falta habilitar 1 juego':'Falta habilitar '+missing+' juegos';
+ const review=[...reasons].map(([reason,names])=>'<p><strong>'+esc(reason)+'</strong> · '+names.join(', ')+'</p>').join('');
+ return '<p class="rb-notice">'+notice+' para completar el Top 4. '+(options.length?'Puedes girar ahora.':'Revisa «Catálogo y reservas».')+'</p>'+wheel+
+  '<details class="rb-details"><summary>Ver juegos excluidos del Top 4</summary>'+review+'</details>';
+}
 function renderLater(){
  const el=$('later-view'),t=state.later,host=role==='host',me=discordUser?.participant,send=(type,extra={})=>act({type,rev:state.rev,...extra}),btn=(id,label,primary=true)=>'<button type="button" id="'+id+'" '+(primary?'class="primary"':'')+'>'+label+'</button>',opts=(ns,selected)=>ns.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join(''),sel=(id,ns,selected)=>'<select id="'+id+'">'+opts(ns,selected)+'</select>',val=id=>$(id)?.value,bind=(id,fn)=>{if($(id))$(id).onclick=fn;};
  if(prizeReady(state,serverNow())){renderPrizePhase(el);return;}
@@ -2749,7 +2785,7 @@ function renderLater(){
  let bindFinal=()=>{};
  if(phase==='final'){
   const f=finalState(t),{table,scores,tied}=finalTable(t,f),duel=f.rounds.length>=topFourRounds(t)&&!tied,leaders=table.slice(0,2);
-  const candidates=finalGames(state,f,duel,tied?.length||4),options=candidates.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');
+  const candidates=duel?finalGames(state,f,true):[],options=candidates.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('');
   const gameSelect=id=>'<select data-game-preview id="'+id+'" aria-label="Juego">'+options+'</select><div data-game-image>'+gameArtwork(candidates[0]?.id)+'</div>';
   const score=n=>f.wins.filter(x=>x===n).length;
   body+='<section class="rb-stage rb-gold"><h2>'+(!duel?'Top 4 individual':f.champion?'Campeón Burundis':'Gran Final BO5')+'</h2>';
@@ -2759,7 +2795,7 @@ function renderLater(){
    body+='<h3>'+(tied?'Desempate · '+players.map(esc).join(', '):'Juego '+(f.rounds.length+1)+' de '+topFourRounds(t))+'</h3>';
    const pending=t.pendingRound;
    if(!pending){
-    body+=drawPanel(drawOptions(state,t),host);
+    body+=topFourDrawPanel(state,t,host,players.length,tied?1:topFourRounds(t)-f.rounds.length);
     bindFinal=()=>bind('later-spin',()=>{wheelAudio('unlock');send('betaSelectGame',{roulette:true});});
    }else if(pending.revealAt>serverNow()){
     body+='<p>Girando la ruleta…</p>';
@@ -2860,6 +2896,10 @@ function renderCentralCatalog(){
   if(game.review)return 'Por confirmar';
   const phase=CATALOG_PHASES.includes(filter)?filter:current;
   if(!catalogPhase(game,phase))return assignedPhaseText(game);
+  if(phase==='top4'){
+   const size=state.later?.phase==='final'?rouletteSpecs(state.later)[0]?.teams.length:4;
+   return topFourExclusion(state,game,size||4)||'Disponible';
+  }
   if(phase!=='final'&&catalogUsed(state,game))return 'Utilizado';
   if(phase==='groups'&&!gameRule(state,game.id).roulette)return 'Solo manual';
   if(catalogProtected(state,game,phase))return 'Protegido';
