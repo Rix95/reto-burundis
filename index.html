@@ -2153,9 +2153,17 @@ function updateSpotlightLock(){
  const el=$('group-spotlight');
  if(el&&el.dataset.active==='1'&&!active&&draftComplete(state)){renderGroups();}
 }
-const picturedGames=new Set(["serpientes-y-escaleras","liars-dice","meccha-chameleon","osu","overthrow","quixort","skribbl-io","tetris-online","trivia-murder-party-2","bombparty","jackbox-spin-the-wheel","fall-guys","duck-game","shellshock-live","age-of-empires-ii","brawlhalla","towerfall-ascension","ultimate-chicken-horse","speedrunners","pico-park","overcooked","move-or-die","pubg","cs2"]);
+const picturedGames=new Set(["serpientes-y-escaleras","liars-dice","meccha-chameleon","osu","overthrow","quixort","skribbl-io","tetris-online","trivia-murder-party-2","bombparty","jackbox-spin-the-wheel","fall-guys","duck-game","shellshock-live","age-of-empires-ii","brawlhalla","towerfall-ascension","ultimate-chicken-horse","speedrunners","pico-park","overcooked","move-or-die","pubg","cs2",
+ "hidden-in-plain-sight","pummel-party","final-chess","final-backgammon","final-english-checkers","final-chinese-checkers","final-smash-melee","final-mortal-kombat"]);
+// A previously added custom entry may have a different ID for the same title.
+const artworkByTitle=new Map(CATALOG_DEFAULTS.filter(g=>picturedGames.has(g.id)).map(g=>[finalTitleKey(g.name),g.id]));
 function gameArtwork(id){
- if(!picturedGames.has(id))return '';
+ if(!picturedGames.has(id)){
+  const custom=state?.customCatalog?.find(g=>g.id===id);
+  if(!custom)return '';
+  id=artworkByTitle.get(finalTitleKey(custom.name));
+  if(!id)return '';
+ }
  return '<img class="game-artwork" src="/assets/games/'+id+'.webp" width="460" height="215" alt="" loading="lazy" decoding="async">';
 }
 const WHEEL_COLORS=['#7a265e','#1e578e','#176654','#623f9c','#9d492d','#214b74'];
