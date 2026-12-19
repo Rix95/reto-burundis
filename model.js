@@ -376,7 +376,20 @@ function activeTeams(s){return teamIndices(s).filter(i=>!s.groups?.eliminatedTea
 function matchTeams(s,r){return Array.isArray(r.teams)?r.teams:teamIndices(s);}
 function selectedTeams(s,a){const t=a.teams===undefined?activeTeams(s):a.teams;if(!Array.isArray(t)||t.length<2||new Set(t).size!==t.length||t.some(i=>!activeTeams(s).includes(i)))throw Error('Selecciona al menos dos equipos activos distintos.');return t.slice().sort((a,b)=>a-b);}
 function matchCapacity(s,t){return Math.min(...t.map(i=>teamMembers(s,i).filter(n=>!s.groups?.players[n]?.eliminated).length));}
-function standings(s){return teamIndices(s).map(i=>{const matches=(s.groups?.rounds||[]).filter(r=>r.winner!=='pending'&&!r.cancelled&&matchTeams(s,r).includes(i)),wins=matches.filter(r=>r.winner===teamId(i)).length,draws=matches.filter(r=>r.winner==='draw').length;return {team:i,played:matches.length,wins,draws,losses:matches.length-wins-draws,points:wins,eliminated:!activeTeams(s).includes(i)};}).sort((a,b)=>a.eliminated-b.eliminated||b.points-a.points||a.team-b.team);}
+const GROUP_FFA_POINTS=2;
+function groupWinPoints(s,r){
+ // Four-team slots can be stored as individual FFA or real squads (e.g. PUBG).
+ if(r.freeTie||r.mode==='duel')return 1;
+ return r.mode==='ffa'||r.teams?.length===4?(s.groups?.ffaPoints??GROUP_FFA_POINTS):1;
+}
+function standings(s){
+ return teamIndices(s).map(i=>{
+  const matches=(s.groups?.rounds||[]).filter(r=>r.winner!=='pending'&&!r.cancelled&&matchTeams(s,r).includes(i));
+  const won=matches.filter(r=>r.winner===teamId(i)),draws=matches.filter(r=>r.winner==='draw').length;
+  const points=won.reduce((sum,r)=>sum+groupWinPoints(s,r),0);
+  return {team:i,played:matches.length,wins:won.length,draws,losses:matches.length-won.length-draws,points,eliminated:!activeTeams(s).includes(i)};
+ }).sort((a,b)=>a.eliminated-b.eliminated||b.points-a.points||a.team-b.team);
+}
 function phaseFull(s){return !!s.groups?.matchTarget&&s.groups.rounds.filter(r=>!r.cancelled).length>=s.groups.matchTarget;}
 function recordElimination(s,names,now){queuePrizes(s,'groups',names);const prev=s.groups.ceremony,queued=prev?.pending?prev.names:[];s.groups.ceremony={id:s.rev+1,at:now,pending:true,names:[...new Set([...queued,...names])]};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
@@ -488,7 +501,7 @@ function recordGroupResult(s,r,now){
  const g=s.groups,index=g.rounds.indexOf(r),day=g.schedule?.[index]?.day;
  const batch=day?g.schedule.map((slot,i)=>({slot,r:g.rounds[i]})).filter(x=>x.slot.day===day).map(x=>x.r):[r];
  if(batch.some(x=>!x||x.winner==='pending'||x.cancelled))return;
- g.resultPresentation={id:s.rev+1,at:now,until:now+ROUND_VICTORY_MS,day:day||null,rounds:batch.map(x=>({id:x.id,title:x.title,winner:x.winner,winnerTeamName:x.winnerTeamName,winningPlayers:x.winningPlayers||[],rosterSnapshot:x.rosterSnapshot||[]}))};
+ g.resultPresentation={id:s.rev+1,at:now,until:now+ROUND_VICTORY_MS,day:day||null,rounds:batch.map(x=>({id:x.id,title:x.title,winner:x.winner,points:x.winner==='draw'?0:groupWinPoints(s,x),winnerTeamName:x.winnerTeamName,winningPlayers:x.winningPlayers||[],rosterSnapshot:x.rosterSnapshot||[]}))};
 }
 function prepareGroupLane(s,a,now){
  if(groupResultUntil(s)>now)throw Error('Espera el anuncio de los ganadores.');
@@ -512,7 +525,7 @@ function scheduledAction(s,a){
  if(a.mode&&!groupSlotModes(slot).includes(a.mode)||a.teams&&(!Array.isArray(a.teams)||a.teams.length!==slot.teams.length||!slot.teams.every(i=>a.teams.includes(i))))throw Error('El enfrentamiento no coincide con el calendario.');
  return {...a,teams:slot.teams.slice(),mode:groupSlotModes(slot).length===1?slot.mode:(a.type==='groupRoulette'?undefined:a.mode)};
 }
-function newGroups(s,rng){return {players:Object.fromEntries(activePlayers(s).map(n=>[n,{points:0,eliminated:false}])),rounds:[],nextRoundId:1,matchTarget:null,eliminatedTeams:[],ceremony:null,firstPhaseClosed:false,...groupCalendar(s,rng)};}
+function newGroups(s,rng){return {ffaPoints:GROUP_FFA_POINTS,players:Object.fromEntries(activePlayers(s).map(n=>[n,{points:0,eliminated:false}])),rounds:[],nextRoundId:1,matchTarget:null,eliminatedTeams:[],ceremony:null,firstPhaseClosed:false,...groupCalendar(s,rng)};}
 function balancedGroups(s){return s.lifeMode==='balanced'&&teamCount(s)===4&&activePlayers(s).length>=8;}
 function groupLives(s,name){
  if(!balancedGroups(s))return s.appearanceLimit||4;
@@ -650,6 +663,13 @@ function upgradeState(s,now=Date.now()){
   s.championshipVersion=2;changed=true;
  }if(s.groups&&!Array.isArray(s.groups.eliminatedTeams)){Object.assign(s.groups,{eliminatedTeams:[],matchTarget:null,ceremony:null,firstPhaseClosed:false});changed=true;}if(![2,3,4].includes(s.teamCount)){s.teamCount=s.started?2:4;if(!s.started)s.captains=Array(4).fill('');changed=true;}if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=4;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,teamIndices(s).map(()=>RESERVE_MS),true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}if(upgradeGroupDays(s))changed=true;
+ if(s.groups&&s.groups.ffaPoints==null){
+  // Keep the original standings if a previous version already used them to
+  // select playoff participants or eliminate a team.
+  const decided=s.later||s.groups.firstPhaseClosed||s.groups.eliminatedTeams?.length||s.groups.schedule?.some(slot=>slot.tie);
+  s.groups.ffaPoints=decided?1:GROUP_FFA_POINTS;
+  changed=true;
+ }
  const t=s.later;
  if(t?.finale&&!t.finale.roundTarget){t.finale.roundTarget=t.finale.rounds?.length===3?3:TOP_FOUR_ROUNDS;changed=true;}
  if(t?.phase==='assembly'&&!Number.isFinite(t.assemblyDeadline)){t.assemblyDeadline=now+ASSEMBLY_MS;changed=true;}
