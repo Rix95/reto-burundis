@@ -69,7 +69,7 @@ test('tie uses the tied players only and does not unlock BO5 titles',()=>{
  s.gameRules['shellshock-live']={maxPlayers:2};
  s.gameRules['skribbl-io']={roulette:false};
  s.gameRules['serpientes-y-escaleras']={roulette:false};
- assert.deepEqual(ids(s),['shellshock-live']);
+ assert.deepEqual(ids(s),['shellshock-live','age-of-empires-ii','quixort','cs2']);
  const p=spin(s,1000);
  assert.deepEqual(p.teams,order.slice(0,2));
  action(s,'betaFinalRank',p.revealAt+1,{id:p.gameId,order:p.teams});
@@ -101,4 +101,58 @@ test('only organizers see the shortage and the reasons, while the wheel remains 
  assert.doesNotMatch(panel(),/Girar ruleta|revisa las reservas/);
  assert.match(panel(),/Falta habilitar 3 juegos/);
  assert.match(panel(false),/Esperando que el organizador/);
+});
+
+function playoff(count=2){
+ const s=secondRound(),f=s.later.finale,[a,b,c,d]=s.later.finalists;
+ const reversed={2:[a,c,b,d],3:[c,b,a,d],4:[d,c,b,a]}[count];
+ f.rounds.push({id:'test-2',order:reversed},{id:'test-3',order:[a,b,c,d]},{id:'test-4',order:reversed});
+ return s;
+}
+test('CS2 alone covers a two-player playoff and settles the second finalist',()=>{
+ const s=playoff(),t=s.later,[first,left,right]=t.finalists;
+ for(const id of ids(s))if(id!=='cs2')s.gameRules[id]={roulette:false};
+ s.gameRules.cs2={controllerOnly:true,maxPlayers:2};
+ assert.deepEqual(ids(s),['cs2']);
+ assert.equal(m.catalogAllocation(s).assigned.cs2,'top4');
+ const p=spin(s,1000);
+ assert.equal(p.gameId,'cs2');
+ assert.equal(p.mode,'duel');
+ assert.equal(p.format,'1 vs 1');
+ assert.equal(p.size,1);
+ assert.deepEqual(p.teams,[left,right]);
+ action(s,'betaFinalRank',p.revealAt+1,{id:p.gameId,order:[right,left]});
+ assert.deepEqual(t.finale.ties[0].order,[right,left]);
+ assert.deepEqual(t.presentation.scenes.at(-1).groups.map(g=>g.members[0]),[first,right]);
+ assert.deepEqual(ids(s),[]);
+ assert.equal(m.finalGames(s,t.finale,true).length,6);
+});
+test('two-team modes join FFA only for two tied players, with one sector per game',()=>{
+ const s=playoff(),t=s.later;
+ action(s,'catalogSave',1000,{gameId:'cs2',phases:['groups'],duel:[2,3,4],ffa:0,multi:[],review:false});
+ const options=m.drawOptions(s,t);
+ assert.equal(new Set(ids(s)).size,options.length);
+ for(const id of ['cs2','quixort','shellshock-live','age-of-empires-ii']){
+  const option=options.find(x=>x.game.id===id);
+  assert.deepEqual(option.formats.map(x=>x.mode),['duel']);
+ }
+ assert.deepEqual(options.find(x=>x.game.id==='skribbl-io').formats.map(x=>x.mode),['ffa']);
+ assert(!ids(s).some(id=>id.startsWith('final-')));
+ for(const state of [secondRound(),playoff(3),playoff(4)]){
+  assert.deepEqual(ids(state),remaining);
+  assert(m.drawOptions(state,state.later).every(x=>x.formats.every(f=>f.mode==='ffa')));
+ }
+});
+test('two-player playoffs honor drawn games, phase reservations and review flags',()=>{
+ const s=playoff();
+ s.drawnGames=[{id:'old-id',name:'Counter-Strike 2'}];
+ s.catalogRules={'age-of-empires-ii':{reserve:'groups'},quixort:{review:true}};
+ s.gameRules['shellshock-live']={roulette:false};
+ assert.deepEqual(ids(s),['skribbl-io','serpientes-y-escaleras']);
+ s.drawnGames=[];
+ action(s,'catalogSave',1000,{gameId:'cs2',phases:['top4'],duel:[1],ffa:0,multi:[],review:false});
+ assert(ids(s).includes('cs2'));
+ const p=spin(s,2000);
+ action(s,'betaCancelGame',p.revealAt+1);
+ assert(!ids(s).includes(p.gameId));
 });

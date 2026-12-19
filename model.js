@@ -27,7 +27,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'hidden-in-plain-sight',name:'Hidden in Plain Sight',size:2,duel:[],ffa:0,multi:[],phases:[],review:true,controllerOnly:true},
  {id:'pummel-party',name:'Pummel Party',size:2,duel:[],ffa:0,multi:[],phases:[],review:true},
  {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
- {id:'cs2',name:'Counter-Strike 2',size:4,duel:[],ffa:0,phases:['groups','survival','alliances'],review:true},
+ {id:'cs2',name:'Counter-Strike 2',size:4,duel:[1],ffa:0,phases:['top4'],review:false},
  {id:'final-chess',name:'Ajedrez',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-backgammon',name:'Backgammon',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-english-checkers',name:'Damas inglesas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
@@ -92,7 +92,12 @@ function salvationCapacity(count){
 }
 function reserveRequirements(s){
  const phase=s.later?.phase;if(teamCount(s)!==4||phase==='alliances'&&!s.later.short)return [];
- if(phase==='final'){const t=s.later,f=finalState(t),remaining=Math.max(0,topFourRounds(t)-f.rounds.length),tied=remaining?null:finalTable(t,f).tied;return remaining||tied?[{key:'top4',label:'Top 4',phase:'top4',mode:'ffa',teams:tied?tied.length:4,size:1,count:remaining||1}]:[];}
+ if(phase==='final'){
+  const t=s.later,f=finalState(t),remaining=Math.max(0,topFourRounds(t)-f.rounds.length),tied=remaining?null:finalTable(t,f).tied;
+  if(!remaining&&!tied)return [];
+  const duel=tied?.length===2;
+  return [{key:'top4',label:duel?'Desempate 1 vs 1':'Top 4',phase:'top4',mode:duel?null:'ffa',teams:tied?.length||4,size:1,count:remaining||1}];
+ }
  const n=activePlayers(s).length;
  if(n>=8&&n<=10){
   const pending=Math.max(0,5-(s.later?.history||[]).filter(r=>r.stage==='salvation').length);
@@ -118,6 +123,7 @@ function reserveRequirements(s){
  ].filter(x=>x.count>0);
 }
 function reserveFits(s,g,slot){
+ if(slot.phase==='top4'&&slot.teams===2)return !topFourExclusion(s,g,2);
  // Rescue and tie-break rounds are not regular four-team group slots.
  if(g.id==='pubg'&&!(slot.phase==='groups'&&slot.key==='next-ffa'&&slot.teams===4||slot.phase==='salvation'&&[6,7,8].includes(slot.teams)))return false;
  // A controller declaration never changes how many games a phase can cover.
@@ -346,7 +352,7 @@ function catalogSave(s,a){
  if(!Array.isArray(a.phases)||new Set(a.phases).size!==a.phases.length||a.phases.some(x=>!CATALOG_PHASES.includes(x))||!Array.isArray(a.duel)||a.duel.some(x=>!Number.isInteger(x)||x<1||x>4)||!Number.isInteger(a.ffa)||a.ffa<0||a.ffa>20||a.ffa===1||!Array.isArray(a.multi)||a.multi.some(x=>![3,4].includes(x.teams)||!Number.isInteger(x.size)||x.size<1||x.size>4)||typeof a.review!=='boolean'||a.reserve&&(!a.phases.includes(a.reserve)))throw Error('Modalidades o fases inválidas.');
  if(a.phases.includes('final')&&!a.duel.includes(1))throw Error('Marca 1v1 para incluir el juego en la Gran Final.');
  if(a.phases.includes('salvation')&&a.ffa<6)throw Error('El FFA de salvación requiere al menos 6 jugadores.');
- if(a.phases.includes('top4')&&a.ffa<4)throw Error('El Top 4 requiere FFA para al menos 4 jugadores.');
+ if(a.phases.includes('top4')&&a.ffa<4&&!a.duel.length)throw Error('El Top 4 requiere FFA para 4 jugadores o dos equipos para un desempate 1 vs 1.');
  if(!a.review&&!a.duel.length&&!a.ffa&&!a.multi.length)throw Error('Confirma al menos una modalidad.');
 
  if(a.roulette!==undefined){if(typeof a.roulette!=='boolean'||typeof a.controllerOnly!=='boolean'||(a.maxPlayers!==null&&(!Number.isInteger(a.maxPlayers)||a.maxPlayers<2||a.maxPlayers>hardGameCap(g.id)))||['maxKeyboard','maxKeyboardPerTeam'].some(k=>!Number.isInteger(a[k])||a[k]<0||a[k]>16))throw Error('Requisitos de controles inválidos.');s.gameRules={...s.gameRules,[g.id]:{roulette:a.roulette,once:true,controllerOnly:a.controllerOnly,maxPlayers:a.maxPlayers,maxKeyboard:a.maxKeyboard,maxKeyboardPerTeam:a.maxKeyboardPerTeam}};}
@@ -725,7 +731,8 @@ function rouletteSpecs(t){
   const f=finalState(t),{tied}=finalTable(t,f);
   if(!tied&&f.rounds.length>=topFourRounds(t))return [];
   const teams=tied||t.finalists;
-  return [{stage:'top4',teams:teams.slice(),size:1,mode:'ffa',members:teams.map(n=>[n]),format:teams.length+' jugadores · FFA'}];
+  const ffa={stage:'top4',teams:teams.slice(),size:1,mode:'ffa',members:teams.map(n=>[n]),format:teams.length+' jugadores · FFA'};
+  return tied?.length===2?[{...ffa,mode:'duel',format:'1 vs 1'},ffa]:[ffa];
  }
  if(t.phase!=='survival')return [betaRoundSpec(t)];
  const ids=t.tie.length?t.tie:t.teams.map((_,i)=>i);
@@ -764,10 +771,14 @@ function drawOptions(s,t){
  const specs=rouletteSpecs(t);
  if(!specs.length)return [];
  const stage=specs[0].stage,phase=stage==='alliances'&&t.short?'shortPairs':['odd','survivalTie'].includes(stage)?'survival':stage;
- // Top 4 is the last FFA phase. Its identical remaining slots must not
- // compete with the current draw when there are fewer titles than rounds.
+ // Keep one sector per title. In a two-player playoff prefer the head-to-head
+ // format for games that also support FFA.
  if(stage==='top4'){
-  return finalGames(s,finalState(t),false,specs[0].teams.length).map(game=>({game,formats:specs}));
+  const count=specs[0].teams.length;
+  return finalGames(s,finalState(t),false,count).map(game=>{
+   const mode=count===2&&topFourDuel(game)?'duel':'ffa';
+   return {game,formats:specs.filter(spec=>spec.mode===mode)};
+  });
  }
  const base=catalogAllocation(s,null,stage),fresh=[];
  for(const game of catalogGames(s)){
@@ -835,7 +846,7 @@ function betaSelectRound(s,t,a,now,rng){
  if(t.pendingRound)throw Error('Primero termina o cancela la ronda actual.');
  if(!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
  const options=drawOptions(s,t);
- if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para este FFA del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
+ if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para esta ronda del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
  // One equal sector per title, then a uniform draw among eligible modalities (maximal capacity in Supervivencia).
  const {game,formats}=options[chooseIndex(rng,options.length)],spec=formats[chooseIndex(rng,formats.length)];
  t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt:now+ROULETTE_MS,candidates:options.map(x=>x.game.name)};
@@ -911,14 +922,22 @@ function uniqueFinalPrefix(picks,catalog){
  }
  return prefix;
 }
+// A Top 4 playoff uses one player on each side, independently of the
+// team sizes configured for earlier phases. Never borrow BO5-only titles.
+function topFourDuel(g){
+ return !!g.duel?.length&&g.phases.some(p=>p!=='final')&&(!g.reserve||g.reserve==='top4');
+}
 function topFourExclusion(s,g,size){
  if(g.seed)return 'Clasificación de capitanes';
  if(catalogUsed(s,g))return 'Ya sorteado o jugado';
  if(g.review)return 'Modalidad pendiente de confirmar';
  if(g.id==='pubg')return 'Exclusivo de Grupos y Salvación';
- if(!catalogPhase(g,'top4'))return g.phases.length===1&&g.phases[0]==='final'?'Exclusivo de la Gran Final':'Top 4 desactivado';
+ const duel=topFourDuel(g);
  const rule=gameRule(s,g.id);
  if(!rule.roulette)return 'Fuera de la ruleta';
+ if(size===2&&duel)return rule.maxPlayers>=2?'':'Cupo insuficiente para 2 jugadores';
+ if(duel&&(!catalogPhase(g,'top4')||!g.ffa))return 'Solo desempate 1 vs 1';
+ if(!catalogPhase(g,'top4'))return g.phases.length===1&&g.phases[0]==='final'?'Exclusivo de la Gran Final':'Top 4 desactivado';
  if(!g.ffa)return 'FFA desactivado';
  if(!catalogMode(g,'ffa',size,1)||rule.maxPlayers<size)return 'Cupo insuficiente para '+size+' jugadores';
  return '';
