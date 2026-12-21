@@ -114,11 +114,11 @@ test('anonymous vote, delayed fifth title, BO5 scoreboard and coronation, with n
  const before=all();
  action('betaFinalVote',2000,{voteId:f.voteId,ids:[games[3].id]},'community-private-id');
  assert.equal(all(),before);
- action('betaFinalClose',3000);assert(all().includes(games[3].name));assert(!all().includes(games[4].name));
- tick(12000);assert(all().includes(games[4].name));
+ action('betaFinalClose',3000);assert(all().includes(games[3].name));assert(!all().includes('quinto juego'));
+ tick(12000);assert(messages.at(-1).includes(games[0].name));assert.match(messages.at(-1),/quinto juego/);
  for(let i=0;i<3;i++)action('betaFinalWin',100000*(i+1),{winner:'Rix'});
- assert.match(all(),/Rix 3 — THT 0/);assert.doesNotMatch(all(),/es campeón/);
- tick(400000);assert.match(all(),/Rix es campeón.*Burundis/);
+ assert.match(messages.at(-1),/Segundo lugar.*THT/);assert.doesNotMatch(messages.at(-1),/Rix/);assert.doesNotMatch(all(),/es campeón/);
+ tick(400000);assert.match(all(),/Rix · 3 a 0/);assert.match(all(),/Rix es campeón.*Burundis/);
  assert.doesNotMatch(all(),/community-private-id/);
  action('betaCinemaReplay',410000);action('betaCinemaSkip',410001);tick(500000);
  assert.equal(messages.filter(x=>x.includes('es campeón')).length,1);
