@@ -106,6 +106,105 @@ body{background:#101421;color:#f2f4fa;background-image:none}
 .lane-card .lane-label{color:var(--lane);font-size:11px;font-weight:850;letter-spacing:.13em}.lane-teams{margin:12px auto 20px;line-height:1.3;font-size:clamp(16px,1.8vw,22px)}.lane-teams em{font-weight:400;color:var(--lane)}.lane-win{font-weight:800;color:#77e6bc}
 .lane-wheel{position:relative;width:min(100%,285px);margin:auto}.lane-wheel:before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border:14px solid transparent;border-top:28px solid #ffdc77;z-index:1;filter:drop-shadow(0 2px 4px black)}.lane-wheel svg{display:block}.lane-card .lineup-round{text-align:left;min-width:0;padding:0;border:0}.lane-card .lineup-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:6px}.lane-card .lineup-side{min-width:0;padding:10px}.lane-card .team-identity-heading{flex-wrap:wrap}.lane-card .lineup-meta{flex-wrap:wrap}.lane-card .game-artwork{max-height:125px}.lane-card .roundrow>*{max-width:100%;min-width:0}.lane-card .roundrow input{width:100%}.lane-card .round-arena{min-width:0}.lane-card .lineup-timer{min-width:0}
 @media(max-width:760px){.lane-grid{grid-template-columns:1fr}.lane-card{padding:12px}}
+/* Illustrated fixtures. The left and right columns stay paired on narrow screens. */
+#group-spotlight[hidden]{display:none!important}
+#group-spotlight .spotlight-stage{flex-direction:column;align-items:stretch;text-align:center}
+#group-spotlight .spotlight-actions{justify-content:center}
+#group-rounds{container-type:inline-size;min-width:0}
+#later-view .rb-cycle-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,196px),1fr))}
+.rb-bracket-match .fx-pair-vs{display:block;text-align:center;font-size:11px;font-weight:900;color:#ffdb88;line-height:1}
+.rb-bracket-match .fx-pair-vs+div{border-top:0}
+.rb-bracket-match .winner{background:#1b463e}
+.rb-bracket-match.active>small{color:#ffdb88;font-weight:800}
+.fx-pair,.fx-player,.fx-history{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px}
+.fx-history{gap:10px}
+.fx-history em{font-weight:900;color:#ffdb88}
+.fx-history .fx-player{max-width:100%;overflow-wrap:anywhere}
+.fx-faces{display:flex}
+.fx-faces>*,.fx-player>img,.fx-player>.avatar{flex:none;width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid var(--accent,#ada4cd);background:#1a1629}
+.fx-faces>*+*{margin-left:-9px}
+.fx-player>.team-emblem{object-fit:contain;border:0;border-radius:0;background:none;width:42px;height:42px}
+.fx-pair>span:last-child{flex:1 1 82px;min-width:0;overflow-wrap:anywhere}
+.fx-pair small{display:block;font-size:12px}
+.rb-result-tile>.team-emblem{width:80px;height:72px}
+.fx-day,.fx-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;text-align:left}
+.fx-day h2,.fx-day h3,.fx-head h3{margin:0}
+.fx-day h2{font-size:clamp(21px,3vw,28px);letter-spacing:-.035em}
+.fx-day>span{color:#cbbede;font-size:13px}
+.fx-head{color:var(--lane,#f9d680);font-weight:850;font-size:16px}
+.fx-head h3{font-size:inherit}
+.fx-status{font-size:12px;line-height:1.4;color:#ddd6f3;background:#120e2299;padding:4px 10px;border-radius:18px}
+.fx-status.live{background:#163c38;color:#90f9cf}
+.fx-status.live::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
+#groups-view .lane-grid>.lane-card{padding:14px;background:linear-gradient(145deg,#2b2341,#141327);border:1px solid #53496c;border-top:3px solid var(--lane)}
+#groups-view .lane-grid>.lane-card.fx-mine{border-color:var(--lane)}
+#groups-view .lane-card .lineup-round{margin:0;padding:0;background:transparent}
+.fx-round{min-width:0;overflow-wrap:anywhere;background:#16152a}
+.fx-round+.fx-round{margin-top:16px}
+.fx-game{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px auto;text-align:left}
+.fx-game .game-artwork{width:clamp(76px,30%,134px);height:auto;max-height:none;flex:none;margin:0;border:1px solid #ffffff24}
+.fx-game h3{color:#fff;margin:0;font-size:clamp(16px,2vw,20px);line-height:1.2}
+.fx-game small{font-size:13px;color:#ccbedc;font-weight:650}
+.fx-board{--crest:clamp(80px,10vw,128px);display:grid;gap:8px;position:relative;isolation:isolate;margin:12px auto;max-width:900px}
+.fx-board.fx-duel,.rb-match.fx-duel{grid-template-columns:repeat(2,minmax(0,1fr));position:relative}
+.fx-many{grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}
+.fx-side{min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;text-align:center;border-radius:14px;overflow:hidden;background:#131426;border:1px solid #ffffff1f;border-bottom:3px solid var(--accent)}
+.fx-crest{display:flex;align-items:center;flex-direction:column;gap:5px;position:relative;padding:20px 8px 10px;background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--accent) 32%,transparent),transparent 75%),repeating-linear-gradient(-55deg,transparent 0 12px,#ffffff04 12px 14px)}
+.fx-crest .team-emblem{display:block;object-fit:contain;width:min(88%,var(--crest));height:var(--crest);filter:drop-shadow(0 6px 6px #0008)}
+.fx-crest>span{font-size:clamp(16px,1.9vw,21px);line-height:1.18;font-weight:900;letter-spacing:-.025em;max-width:100%;color:#fff}
+.fx-crest>b{position:absolute;top:5px;left:5px;font-size:10px;line-height:1.4;font-weight:850;background:#acdbff;color:#15132b;padding:2px 7px;border-radius:8px;box-shadow:0 1px 6px #10112488}
+.fx-side.won,.fx-side.reply{border-color:#ffd875;box-shadow:0 0 0 1px #ffd875}
+.fx-side.won .fx-crest>b,.fx-side.reply .fx-crest>b{background:#ffd875}
+.fx-versus{position:absolute;top:calc(var(--crest,100px) / 2 + 20px);left:50%;transform:translate(-50%,-50%) rotate(-7deg);display:grid;place-items:center;width:44px;height:44px;border-radius:50%;border:2px solid #ffdb7f;background:linear-gradient(135deg,#523869,#1c1333 70%);color:#ffdf89;font-weight:1000;letter-spacing:-.07em;font-style:italic;font-size:20px;box-shadow:0 0 0 4px #130e27,0 3px 15px #0009;pointer-events:none}
+.fx-squad{flex:1;display:flex;flex-direction:column;padding:0 8px 8px;min-width:0}
+.fx-count{font-size:12px;font-weight:650;color:#c8c6df;padding-bottom:6px;font-variant-numeric:tabular-nums}
+.fx-squad ul{display:grid;gap:4px;padding:0;margin:0;list-style:none}
+.fx-squad li>span:not(.avatar):not(.controller-tag){min-width:0;overflow-wrap:anywhere}
+.fx-squad li{display:flex;gap:7px;align-items:center;text-align:left;min-height:40px;line-height:1.22;font-size:13px;font-weight:700;padding:4px 6px;background:#ffffff09;border-radius:9px;min-width:0}
+.fx-squad li>img,.fx-squad li>.avatar{display:grid;place-items:center;object-fit:cover;object-position:50% 30%;border:1px solid var(--accent);width:32px;height:32px;border-radius:50%;flex:none;background:#32294b}
+.fx-squad li .controller-tag{margin-left:auto}
+.fx-squad li .controller-tag svg{width:16px;height:16px}
+.fx-squad .bar{margin:auto 0 0;display:grid;grid-template-columns:minmax(0,1fr);padding-top:7px;gap:6px;justify-items:stretch}
+.fx-squad button.small{min-height:42px;padding:7px 4px;font-size:13px;white-space:normal}
+.fx-round .roundrow{padding-bottom:0;border:0;gap:8px}
+.fx-round .lineup-timer{font-size:14px;margin:10px 0;text-align:left}
+.fx-arena{margin-top:12px;text-align:center;color:#d5c6f3;font-size:13px}
+.fx-arena summary{cursor:pointer;padding:6px}
+#groups-view .rb-calendar{padding:0;margin-top:24px}
+#groups-view .rb-calendar ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0 0}
+#groups-view .rb-calendar li{min-width:0;align-items:center;padding:10px 4px;gap:6px;text-align:center;background:#17152b;border-color:#42395a}
+#groups-view .rb-calendar li[aria-current]{background:#352b43;border-color:#ffdb88}
+.rb-calendar li>strong{font-size:12px;color:#a9eacc}
+.rb-calendar li[aria-current]>strong{color:#ffdb88}
+.fx-mini-row{display:flex;width:100%;align-items:center;justify-content:space-evenly;gap:2px;flex:1}
+.fx-mini{display:grid;justify-items:center;align-content:center;gap:4px;flex:1;min-width:0}
+.fx-mini b{font-size:12px;line-height:1.2;max-width:100%}
+.fx-mini .team-emblem{width:min(100%,44px);height:42px;object-fit:contain}
+.fx-mini.won{color:#ffdb88}
+.fx-mini-row em{font-size:11px;color:#ffdc85;font-weight:900}
+.rb-match.fx-duel .fx-versus{top:50%}
+.rb-match.fx-duel .rb-match-side{padding-inline:clamp(12px,4vw,28px);background:radial-gradient(ellipse at top,color-mix(in srgb,var(--rb-color) 20%,#171526),#171526 85%)}
+@container (max-width:760px){
+ #groups-view .lane-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+ .lane-card.fx-mine{order:-1}
+ #groups-view .rb-calendar ol{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fx-many{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ #group-rounds{padding:10px}
+ #groups-view .lane-grid>.lane-card{padding:10px}
+ .lane-card.fx-mine{order:-1}
+ .fx-many,#groups-view .rb-calendar ol{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fx-board{--crest:clamp(76px,23vw,108px)}
+ .fx-versus{top:calc(var(--crest,90px) / 2 + 20px);width:36px;height:36px;font-size:16px}
+ .fx-squad{padding:0 4px 6px}
+ .fx-squad li{padding:4px;gap:5px;font-size:12px}
+ .fx-squad li>img,.fx-squad li>.avatar{width:28px;height:28px}
+ .fx-squad li .controller-tag svg{width:13px;height:13px}
+ .fx-round{padding:8px}
+ .fx-day>span{font-size:12px}
+ .fx-mini b{font-size:11px}
+}
 .rb-help-line{display:flex;align-items:center;gap:8px}.rb-help-line h1{min-width:0}#rb-help{flex:none}@media(max-width:520px){.app-header:has(#rb-help:not([hidden])){flex-wrap:wrap}.app-header:has(#rb-help:not([hidden])) .app-heading{flex-basis:100%}}
 #rb-help{display:inline-grid;place-items:center;width:40px;height:40px;min-width:40px;padding:0;border-radius:50%;font:bold 21px system-ui;background:#292a32;color:#ffda86;border:1px solid #d4ae5d}
 #rb-help[hidden]{display:none}
@@ -2267,7 +2366,7 @@ function syncRoundAnnouncement(){
   if(document.querySelector('dialog[open]:not(#round-announcement)'))return;
   roundAnnouncementKey=key;selectSidePage('fixtures');let dlg=$('round-announcement');if(!dlg){dlg=document.createElement('dialog');dlg.id='round-announcement';document.body.append(dlg);}
   clearTimeout(roundAnnouncementTimer);
-  dlg.innerHTML='<div class="announce-kicker">RONDA BURUNDIS'+(p.day?' · JORNADA '+p.day:'')+'</div><h2>'+(p.rounds.length>1?'Resultados de los cruces':'Resultado de la ronda')+'</h2><div class="rb-result-reveal">'+p.rounds.map(r=>'<article class="rb-result-tile"><h4>'+esc(r.title)+'</h4><h3>'+esc(r.winner==='draw'?'Empate':'🏆 '+(r.winnerTeamName||roundLabels()[r.winner]||'Ganador'))+(r.points?' · +'+r.points:'')+'</h3>'+rbRoster(r.winningPlayers||[])+'</article>').join('')+'</div><p>La competencia continuará automáticamente.</p>';
+  dlg.innerHTML='<div class="announce-kicker">RONDA BURUNDIS'+(p.day?' · JORNADA '+p.day:'')+'</div><h2>'+(p.rounds.length>1?'Resultados de los cruces':'Resultado de la ronda')+'</h2><div class="rb-result-reveal">'+p.rounds.map(r=>'<article class="rb-result-tile">'+(TEAM_IDS.includes(r.winner)?identityMark(teamIdentity(state,TEAM_IDS.indexOf(r.winner))):'')+'<h4>'+esc(r.title)+'</h4><h3>'+esc(r.winner==='draw'?'Empate':'🏆 '+(r.winnerTeamName||roundLabels()[r.winner]||'Ganador'))+(r.points?' · +'+r.points:'')+'</h3>'+rbRoster(r.winningPlayers||[])+'</article>').join('')+'</div><p>La competencia continuará automáticamente.</p>';
   dlg.oncancel=e=>e.preventDefault();if(!dlg.open)dlg.showModal();roundAnnouncementTimer=setTimeout(()=>{if(dlg.open)dlg.close();if(sidePage==='fixtures')applySideView();},Math.max(50,p.until-now));return;
  }
  if(currentDay(state)||state.groups?.schedule?.[state.groups.rounds.length-1]?.day)return;
@@ -2281,19 +2380,17 @@ function dayPanel(day,host){
  const number=day[0].slot.day;
  const cards=day.map(({slot,i,r})=>{
   const own=slot.teams.some(t=>String(t)===role),done=r&&r.winner!=='pending',rolling=r?.roulette?.revealAt>serverNow();
-  let main='';
-  if(!r){
-   main=(host||canSpinGroup(state,role,slot.teams))?'<button class="primary" data-lane-spin="'+slot.lane+'" data-day="'+number+'">Girar ruleta '+slot.lane+'</button>':'<p>Esperando el sorteo</p>';
-  }else if(rolling){
-   main='<div class="lane-wheel"><div data-wheel-round="'+r.id+'">'+wheelMarkup(r.roulette.candidates)+'</div></div><p role="status">Sorteando juego…</p>';
-  }else if(done){
-   main=gameArtwork(r.gameId)+'<h3>'+esc(r.title)+'</h3><p class="lane-win">'+(r.winner==='draw'?'Empate':'🏆 '+esc(roundLabels()[r.winner]))+'</p>';
-  }else{
-   main=lineupClockMarkup(r)+(r.locked?roundArena(r):'')+roundCard(r,i,host);
-  }
-  return '<section class="lane-card" style="--lane:'+(slot.lane===1?'#8ee1ff':'#f6c477')+'"><div class="rb-arena-lane-kicker" aria-hidden="true">✦ ARENA DE ENFRENTAMIENTOS ✦</div><div class="lane-label">CRUCE '+slot.lane+(own?' · TU EQUIPO':'')+' · '+(done?'FINALIZADO':!r?'POR SORTEAR':rolling?'RULETA':r.locked?'EN JUEGO':'ALINEACIONES')+'</div><h3 class="lane-teams">'+slot.teams.map(t=>esc(teamName(t))).join(' <em>vs.</em> ')+'</h3>'+main+'</section>';
+  const status=done?(r.winner==='draw'?'Empate':'Finalizado'):!r?'Por sortear':rolling?'Sorteo':r.locked?'En juego':r.lineupReply!=null?'Ajuste':'Alineaciones';
+  let main;
+  if(!r||rolling){
+   main=fixtureBoard(slot.teams);
+   if(rolling)main+='<div class="lane-wheel"><div data-wheel-round="'+r.id+'">'+wheelMarkup(r.roulette.candidates)+'</div></div>';
+   else if(host||canSpinGroup(state,role,slot.teams))main+='<button class="primary" data-lane-spin="'+slot.lane+'" data-day="'+number+'">Girar ruleta '+slot.lane+'</button>';
+  }else main=roundCard(r,i,host&&!done,true);
+  return `<section class="lane-card${own?' fx-mine':''}" aria-label="Cruce ${slot.lane}" style="--lane:${slot.lane===1?'#8ee1ff':'#f6c477'}">
+   <div class="fx-head"><h3>Cruce ${slot.lane}</h3><span class="fx-status${r?.locked&&!done?' live':''}">${status}</span></div>${main}</section>`;
  }).join('');
- return '<div class="lane-wrap"><h2>Jornada '+number+'</h2><p>Los dos cruces pueden jugarse al mismo tiempo. Ambos resultados desbloquean la siguiente jornada.</p><div class="lane-grid">'+cards+'</div></div>';
+ return '<div class="lane-wrap"><div class="fx-day"><h2>Jornada '+number+'</h2><span>Grupos · Cruces simultáneos</span></div><div class="lane-grid">'+cards+'</div></div>';
 }
 function paintLaneWheels(){
  cancelAnimationFrame(laneFrame);
@@ -2324,22 +2421,37 @@ function bindDay(){
 }
 function schedulePanel(){
  const g=state.groups;
- if(!g.schedule)return teamCount(state)===4&&g.rounds.length&&!g.firstPhaseClosed?'<p class="muted">Calendario manual · Esta partida conserva las rondas anteriores.</p>':'';
+ if(!g.schedule)return '';
  const rounds=g.rounds.filter(r=>!r.cancelled),done=rounds.filter(r=>r.winner!=='pending').length,day=currentDay(state);
- return '<section class="rb-calendar"><div class="bar"><strong>Grupos · '+done+' / '+g.schedule.length+'</strong>'+(done===g.schedule.length?'<button id="rb-ranking">Ver clasificación</button>':day?'<span>Jornada '+day[0].slot.day+' · '+day.filter(x=>x.r&&x.r.winner!=='pending').length+'/2 resultados</span>':'<span>'+(rounds.length>done?'En juego':'Siguiente')+' · '+(done+1)+'</span>')+'</div><ol>'+g.schedule.map((slot,i)=>({slot,i})).sort((a,b)=>a.slot.day&&a.slot.day===b.slot.day?a.slot.lane-b.slot.lane:a.i-b.i).map(({slot,i})=>'<li '+((day?day.some(x=>x.i===i):i===done)?'aria-current="step"':'')+'><small>'+(rounds[i]&&rounds[i].winner!=='pending'?'✓ ':'')+(slot.day?'J'+slot.day+' · '+slot.lane:(i+1))+' · '+(slot.tie?'Desempate sin vidas · Se puede repetir si faltan juegos':slot.mode==='ffa'?(rounds[i]?.mode==='multi'?'4 equipos':rounds[i]?'FFA':'Todos'):'Cruce')+'</small><span>'+esc(slot.mode==='ffa'&&!slot.tie?'Todos los equipos':slot.teams.map(teamName).join(' vs. '))+'</span>'+(rounds[i]&&rounds[i].winner!=='pending'?'<small class="lane-win">'+esc(rounds[i].winner==='draw'?'Empate':'🏆 '+(roundLabels()[rounds[i].winner]||''))+'</small>':'')+'</li>').join('')+'</ol></section>';
+ // Lane 2 may spin first. Use the persisted index for results and lane order for display.
+ const slots=g.schedule.map((slot,i)=>({slot,i})).sort((a,b)=>a.slot.day&&a.slot.day===b.slot.day?a.slot.lane-b.slot.lane:a.i-b.i);
+ const items=slots.map(({slot,i})=>{
+  const r=rounds[i],current=day?day.some(x=>x.i===i):i===done;
+  const finished=r&&r.winner!=='pending',winner=finished?TEAM_IDS.indexOf(r.winner):-1;
+  const label=slot.tie?'Desempate · Sin vidas':slot.day?'J'+slot.day+' · Cruce '+slot.lane:'Ronda '+(i+1);
+  const duel=slot.teams.length===2;
+  const marks=slot.teams.map(t=>{
+   const id=teamIdentity(state,t),captain=state.captains[t]||id.name;
+   return `<span class="fx-mini${t===winner?' won':''}" title="${esc(id.name)}" aria-label="${esc(captain)}">${identityMark(id)}${duel?'<b>'+esc(captain)+'</b>':''}</span>`;
+  }).join(duel?'<em>VS</em>':'');
+  const result=finished?(winner>=0?'🏆 '+(state.captains[winner]||teamName(winner)):roundLabels()[r.winner]):current?'Ahora':slot.tie||duel?'':r?.mode==='multi'?'Equipos':r?'FFA':'Todos';
+  return `<li${current?' aria-current="step"':''}><small>${label}</small><div class="fx-mini-row">${marks}</div><strong>${esc(result)}</strong></li>`;
+ }).join('');
+ return `<section class="rb-calendar" aria-label="Calendario de Grupos"><div class="fx-day"><h3>Calendario</h3><span>${done} / ${g.schedule.length} partidas</span>${done===g.schedule.length?'<button id="rb-ranking">Ver clasificación</button>':''}</div><ol>${items}</ol></section>`;
 }
 function groupSpotlight(host){
- const rounds=state.groups.rounds,current=rounds.filter(r=>r.winner==='pending').at(-1)||null,last=rounds.at(-1),pool=roulettePool(state),active=rouletteActive(state,serverNow());
+ const current=state.groups.rounds.some(r=>r.winner==='pending'),pool=roulettePool(state),active=rouletteActive(state,serverNow());
  const slot=!current?scheduledSlot(state):null;
- const display=current||(slot?null:last);
- const idx=slot?state.groups.schedule.indexOf(slot):display?rounds.indexOf(display):-1;
- const fixture=slot||state.groups.schedule?.[idx];
- const label=fixture?.tie?' · DESEMPATE':fixture?.mode==='ffa'?(display?.mode==='multi'?' · 4 EQUIPOS':display?' · FFA':' · TODOS'):'';
- const live=active&&current?.roulette?.revealAt>serverNow();
- const title=slot||current?'RONDA '+(idx+1)+label:display?'RONDA '+(idx+1)+label+' · FINALIZADA':'PRÓXIMO RETO';
- const gameName=live?'Sorteando juego…':slot?'Por sortear':display?gameById(display.gameId,state)?.name||display.title:'¿Qué jugamos?';
- const fmt=!live&&display&&Number.isInteger(display.size)?display.gameId==='pubg'&&!display.locked?'HASTA '+display.size+' POR EQUIPO · 4 EQUIPOS':matchTeams(state,display).map(i=>display.locked?(display.lineups?.[i]?.length||0):display.size).join(' vs ').toUpperCase():'';
- return `<section class="panel group-spotlight" id="group-spotlight" aria-labelledby="spotlight-title">${schedulePanel()}<div ${currentDay(state)?'hidden style="display:none"':''} class="spotlight-stage ${current?.locked?'arena-live':''}"><div class="spotlight-main"><div class="spotlight-round">${esc(title)}</div><h2 id="spotlight-title">${esc(gameName)}</h2>${fmt?`<span class="spotlight-format">${fmt}</span>`:''}${current&&!live?lineupClockMarkup(current):''}${current?.locked?roundArena(current):''}${!slot&&!current&&last?.winnerTeamName?`<div class="round-last-winner">🏆 ${esc(last.winnerTeamName)}</div>`:''}</div>${(host||canSpinGroup(state,role,slot?.teams||(!state.groups.schedule?activeTeams(state):[])))?`<div class="spotlight-actions"><button class="primary" id="spin-games" ${pool.length&&!active?'':'disabled'}>🎲 Girar ruleta</button>${host?`<button class="small" id="spotlight-manual" hidden ${active?'disabled':''}>Elegir juego</button><button class="small" id="preview-wheel" ${active?'disabled':''}>Vista previa</button>`:''}</div>`:''}</div></section>`;
+ const idx=slot?state.groups.schedule.indexOf(slot):-1;
+ const next=slot?.teams||(!state.groups.schedule?activeTeams(state):[]);
+ const upcoming=!current&&next.length>=2&&!state.groups.firstPhaseClosed;
+ const label=slot?.tie?'Desempate':slot?.mode==='ffa'?'Todos los equipos':'Próximo cruce';
+ const canSpin=host||canSpinGroup(state,role,next);
+ return `<section class="panel group-spotlight" id="group-spotlight" ${!upcoming||currentDay(state)?'hidden':''} aria-labelledby="spotlight-title">
+  <div class="spotlight-stage"><div class="spotlight-main"><div class="spotlight-round">${slot?'Ronda '+(idx+1):'Grupos'}</div><h2 id="spotlight-title">${label}</h2>
+   ${upcoming&&!currentDay(state)?fixtureBoard(next):''}</div>
+   ${canSpin?`<div class="spotlight-actions"><button class="primary" id="spin-games" ${pool.length&&!active?'':'disabled'}>Girar ruleta</button>${host?`<button class="small" id="spotlight-manual" hidden>Elegir juego</button><button class="small" id="preview-wheel" ${active?'disabled':''}>Vista previa</button>`:''}</div>`:''}
+  </div></section>`;
 }
 function updateSpotlightLock(){
  const active=rouletteActive(state,serverNow()),busy=!canOpenGroupRound(state),spin=$('spin-games'),manual=$('spotlight-manual'),create=$('add-round')?.querySelector('button.primary');
@@ -2496,11 +2608,43 @@ function lineupActions(r,team,host){
  const choose=lineupTurn(state,r,team)?`<button class="small" data-lineup="${r.id}" data-team="${team}">${count?'Editar':'Elegir'} alineación</button>`:'<small>Confirmada</small>';
  return `<div class="bar">${choose}${host&&count?`<button class="small" data-clear-lineup="${r.id}" data-team="${team}">Liberar</button>`:''}</div>`;
 }
-function roundCard(r,i,host){
- if(r.roulette?.revealAt>serverNow())return '<article class="lineup-round"><h3>Sorteando juego…</h3><p class="muted">Las alineaciones se abrirán al revelar el resultado.</p></article>';
+function fixtureBoard(teams,r=null,host=false,canEdit=false){
+ const duel=teams.length===2,showRoster=r&&!r.legacy;
+ const sides=teams.map(team=>{
+  const id=teamIdentity(state,team),captain=state.captains[team]||id.name;
+  const own=role===String(team),won=r&&r.winner===teamId(team)&&!r.cancelled;
+  const list=r?.lineups?.[team]||[],reply=r?.lineupReply===team;
+  const tag=won?'🏆 +'+groupWinPoints(state,r):own?'Tu equipo':'';
+  const roster=showRoster?list.map(n=>`<li>${avatar(n)}<span>${esc(n)}</span>${controllerTag(n)}</li>`).join(''):'';
+  const count=showRoster&&!r.locked&&r.winner==='pending'?list.length+' / '+groupLineupCap(state,r,team):'';
+  return `<section class="fx-side${won?' won':''}${reply?' reply':''}" style="--accent:${esc(id.color)}" data-fixture-team="${team}" aria-label="${esc(id.name)}">
+   <div class="fx-crest" title="${esc(id.name)}">${identityHeading({...id,name:captain})}${tag?'<b>'+tag+'</b>':''}</div>
+   ${showRoster?`<div class="fx-squad">
+    ${count?`<div class="fx-count">${reply?'Ajuste':r.automaticLineups?.includes(team)?'Automática':list.length?'Lista':'Pendiente'} · ${count}</div>`:''}
+    ${roster?'<ul>'+roster+'</ul>':''}
+    ${canEdit?lineupActions(r,team,host):''}</div>`:''}
+  </section>`;
+ }).join('');
+ return `<div class="fx-board ${duel?'fx-duel':'fx-many'}">${sides}${duel?'<span class="fx-versus" aria-label="contra">VS</span>':''}</div>`;
+}
+function roundCard(r,i,host,inLane=false){
+ if(r.roulette?.revealAt>serverNow())return '<article class="lineup-round"><h3>Sorteando juego…</h3></article>';
  const legacy=!!r.legacy,missingPads=needsRoundControllers(state,r),canEdit=!missingPads&&!legacy&&!r.locked&&r.winner==='pending',game=gameById(r.gameId,state),resizeSizes=host?groupResizeOptions(state,r,serverNow()):[],canResize=resizeSizes.some(n=>n!==r.size);
- const sides=legacy?'':`<div class="lineup-grid">${matchTeams(state,r).map(team=>{const list=r.lineups[team];return `<div class="lineup-side${r.lineupReply===team?' reply':''}" style="--accent:${teamColor(team)}"><h4 class="team-identity-heading">${identityHeading(teamIdentity(state,team))}<small>${list.length}/${!r.locked?groupLineupCap(state,r,team):r.size}</small></h4>${r.automaticLineups?.includes(team)?'<span class="muted">🎲 Selección automática</span>':''}${list.length?`<ol>${list.map(n=>`<li>${esc(n)} ${controllerTag(n)}</li>`).join('')}</ol>`:'<p class="muted">Alineación pendiente</p>'}${canEdit?lineupActions(r,team,host):''}</div>`;}).join('')}</div>`;
- return `<article class="lineup-round" data-round="${i}" data-id="${r.id}">${groupTab==='fixtures'?'':lineupClockMarkup(r)}${missingPads?'<div class="rb-notice">Faltan mandos registrados. '+(host?'<button class="small" data-confirm-controllers>Confirmar mandos extra para esta ronda</button>':'El organizador puede confirmar mandos extra.')+'</div>':''}<div class="lineup-meta"><span class="badge">${state.groups.schedule?.[i]?.day?'J'+state.groups.schedule[i].day+' · CRUCE '+state.groups.schedule[i].lane:'RONDA '+(i+1)}</span><span class="badge">${legacy?'Histórica · sin alineación':flexibleGroupSquads(state,matchTeams(state,r),r.id)?(r.locked?matchTeams(state,r).map(i=>r.lineups[i].length).join(' vs '):'Hasta '+r.size+' por equipo · 4 equipos'):matchTeams(state,r).map(i=>r.locked?r.lineups[i].length:r.size).join(' vs ')}</span><span class="badge">${legacy?'Registro anterior':r.locked?'Alineaciones bloqueadas':r.lineupReply!=null?'Ajuste de alineación':'Selección abierta'}</span><strong style="color:${teamColor(teamIndices(state).find(i=>teamId(i)===r.winner))}">${esc(roundLabels()[r.winner])}${TEAM_IDS.includes(r.winner)&&!r.cancelled?' · +'+groupWinPoints(state,r):''}</strong></div>${game?`<p class="game-round-label" style="margin-top:8px">${esc(game.name)}${r.mode==='multi'?' · Equipos':r.mode==='ffa'?' · FFA individual':''}</p>`:''}${(r.roulette?.revealAt||0)<=Date.now()+serverOffset?gameArtwork(r.gameId):''}<h3 style="margin-top:8px">${esc(r.title)}</h3>${groupTab==='fixtures'&&r.locked&&!currentDay(state)?'':sides}${host&&!r.cancelled?`<div class="roundrow"><input maxlength="80" aria-label="Nombre de ronda" value="${esc(r.title)}"><select data-winner aria-label="Ganador" ${!legacy&&!r.locked?'disabled':''}>${roundOptions(r.winner,r)}</select>${canResize?`<label>Cupo por equipo <select data-round-size>${[...new Set([r.size,...resizeSizes])].map(n=>`<option value="${n}" ${n===r.size?'selected':''}>${n}</option>`).join('')}</select></label>`:''}<button data-save-round class="small">${r.locked&&r.winner==='pending'?'Concluir ronda':'Guardar'}</button>${!legacy&&!r.locked&&r.lineupReply==null?`<button class="primary small" data-lock-round ${matchTeams(state,r).some(i=>!r.lineups[i].length)?'disabled':''}>Bloquear alineaciones</button>`:''}${canEdit&&r.lineupReply==null&&Number.isFinite(r.lineupDeadline)?'<button data-reopen-lineup class="small">Reabrir selección (2 min)</button>':''}${!r.locked&&(!state.groups.schedule||i===state.groups.rounds.length-1)?'<button data-remove-round class="small">Quitar ronda</button>':''}</div>`:''}</article>`;
+ const slot=state.groups.schedule?.[i],teams=matchTeams(state,r),done=r.winner!=='pending';
+ const label=slot?.day?'J'+slot.day+' · Cruce '+slot.lane:slot?.tie?'Desempate':'Ronda '+(i+1);
+ const sizes=teams.map(t=>r.lineups?.[t]?.length||0);
+ const format=legacy?'Histórica':r.mode==='ffa'?'FFA individual':r.locked?sizes.join(' vs '):'Hasta '+r.size+' por equipo';
+ const result=done?(TEAM_IDS.includes(r.winner)&&!r.cancelled?'🏆 '+(state.captains[TEAM_IDS.indexOf(r.winner)]||roundLabels()[r.winner])+' · +'+groupWinPoints(state,r):roundLabels()[r.winner]):r.locked?'En juego':'Alineaciones';
+ const title=r.title||game?.name||'Partida';
+ return `<article class="lineup-round fx-round" data-round="${i}" data-id="${r.id}">
+  ${inLane?'':`<div class="fx-head"><strong>${esc(label)}</strong><span class="fx-status${done||r.locked?' live':''}">${esc(result)}</span></div>`}
+  <div class="fx-game">${gameArtwork(r.gameId)}<div><h3>${esc(title)}</h3><small>${game&&game.name!==title?esc(game.name)+' · ':''}${esc(format)}</small></div></div>
+  ${missingPads?'<div class="rb-notice">Faltan mandos registrados. '+(host?'<button class="small" data-confirm-controllers>Confirmar mandos extra para esta ronda</button>':'El organizador puede confirmar mandos extra.')+'</div>':''}
+  ${!missingPads&&!done?lineupClockMarkup(r):''}
+  ${fixtureBoard(teams,r,host,canEdit)}
+  ${host&&!r.cancelled?`<div class="roundrow"><input maxlength="80" aria-label="Nombre de ronda" value="${esc(r.title)}"><select data-winner aria-label="Ganador" ${!legacy&&!r.locked?'disabled':''}>${roundOptions(r.winner,r)}</select>${canResize?`<label>Cupo por equipo <select data-round-size>${[...new Set([r.size,...resizeSizes])].map(n=>`<option value="${n}" ${n===r.size?'selected':''}>${n}</option>`).join('')}</select></label>`:''}<button data-save-round class="small">${r.locked&&r.winner==='pending'?'Concluir ronda':'Guardar'}</button>${!legacy&&!r.locked&&r.lineupReply==null?`<button class="primary small" data-lock-round ${matchTeams(state,r).some(i=>!r.lineups[i].length)?'disabled':''}>Bloquear alineaciones</button>`:''}${canEdit&&r.lineupReply==null&&Number.isFinite(r.lineupDeadline)?'<button data-reopen-lineup class="small">Reabrir selección (2 min)</button>':''}${!r.locked&&(!state.groups.schedule||i===state.groups.rounds.length-1)?'<button data-remove-round class="small">Quitar ronda</button>':''}</div>`:''}
+  ${r.locked&&!done&&!legacy?`<details class="fx-arena"><summary>Ver arena animada</summary>${roundArena(r)}</details>`:''}
+ </article>`;
 }
 function openLineup(id,team){
  const r=state.groups?.rounds.find(x=>x.id===id);if(!r||!lineupOpen(r,serverNow())||!lineupTurn(state,r,team)||!matchTeams(state,r).includes(team)||!(role==='host'||role===String(team)))return;
@@ -2625,7 +2769,7 @@ function renderGroups(){
  const alive=activePlayers(state).filter(n=>!g.players[n]?.eliminated).length;
  const wins=side=>rounds.filter(r=>r.winner===side).length;
  const cards=teamIndices(state).map(i=>{const members=teamMembers(state,i);return `<article class="panel groupcard" style="--accent:${teamColor(i)}"><h2 class="team-identity-heading">${identityHeading(teamIdentity(state,i))}</h2><p class="muted">${members.filter(n=>!g.players[n]?.eliminated).length}/${members.length} en competencia</p>${controllerSummary(members.filter(n=>!g.players[n]?.eliminated))}<p class="muted">Participaciones disponibles: <strong>${members.filter(n=>!g.players[n]?.eliminated).reduce((a,n)=>a+Math.max(0,groupLives(state,n)-appearances(state,n)),0)}</strong></p>${members.map(n=>{const p=g.players[n]||{points:0,eliminated:false};return `<div class="groupplayer ${p.eliminated?'out':''}" data-name="${esc(n)}"><button class="member" data-profile="${esc(n)}">${avatar(n)}<span>${esc(n)}${n===state.captains[i]?' · C':''}<small class="playerstatus">${p.eliminated?'ELIMINADO':'EN PIE'}</small>${controllerTag(n)}${appearanceTag(n)}</span></button><div class="grouppts">${Math.max(0,groupLives(state,n)-appearances(state,n))}<small>USOS</small></div>${host?`<div class="groupedit"><label><input type="checkbox" ${p.eliminated?'checked':''}> Eliminado</label><button class="small" data-save-player>Guardar</button></div>`:''}</div>`;}).join('')}</article>`;}).join('');
- $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?balancedGroups(state)?`<strong>Vidas equilibradas · ${balancedLifeLabel(state)}</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):'<p class="muted" style="padding:12px 0">Todavía no hay rondas registradas.</p>'}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
+ $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?balancedGroups(state)?`<strong>Vidas equilibradas · ${balancedLifeLabel(state)}</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):groupTab==='results'?'<p class="muted">Aún no hay resultados.</p>':''}${groupTab==='fixtures'?schedulePanel():''}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
  $('groups-view').querySelectorAll('[data-confirm-controllers]').forEach(b=>b.onclick=()=>act({type:'groupConfirmControllers',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));
  $('groups-view').querySelectorAll('[data-reopen-lineup]').forEach(b=>b.onclick=()=>act({type:'groupReopenLineup',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));$('groups-view').querySelectorAll('[data-group-tab]').forEach(b=>b.onclick=()=>{groupTab=b.dataset.groupTab;renderGroups();});$('group-spotlight').classList.toggle('hide',groupTab!=='fixtures');$('group-rounds').classList.toggle('hide',!['fixtures','results'].includes(groupTab));$('groups-view').querySelector('.groupgrid').classList.toggle('hide',groupTab!=='teams');$('champ-table').classList.toggle('hide',groupTab!=='standings');$('groups-view').querySelector('.rb-arena-recap')?.classList.toggle('hide',groupTab!=='standings');if($('rb-tie'))$('rb-tie').onclick=async()=>{if(await act({type:'groupTie',rev:state.rev}))selectSidePage('fixtures');};if($('save-target'))$('save-target').onclick=()=>act({type:'groupTarget',target:$('match-target').value?Number($('match-target').value):null});if($('eliminate-last'))$('eliminate-last').onclick=()=>{if(confirm('¿Confirmar eliminación del equipo en último lugar?'))act({type:'groupEliminate',team:Number($('eliminate-last').dataset.team)});};if($('manual-eliminate'))$('manual-eliminate').onclick=()=>{const team=Number($('manual-team').value);if(confirm('¿Eliminar '+teamName(team)+'? Se cancelarán sus partidas pendientes.'))act({type:'groupEliminate',team,manual:true});};if($('fallen-pref-volume'))$('fallen-pref-volume').oninput=e=>{fallenVolume=Number(e.target.value);$('fallen-pref-value').textContent=fallenVolume+'%';saveFallenPrefs();};if($('fallen-pref-mute'))$('fallen-pref-mute').onchange=e=>{fallenMuted=e.target.checked;saveFallenPrefs();};if($('replay-fallen'))$('replay-fallen').onclick=()=>state.groups.ceremony.pending?act({type:'groupCinemaStart',rev:state.rev}):playFallen(state.groups.ceremony,true);$('group-spotlight').dataset.active=rouletteActive(state,serverNow())?'1':'0';
  const target=$('spotlight-round-link');if(target)target.onclick=()=>{$('groups-view').querySelector('[data-id="'+target.dataset.roundTarget+'"]')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});};
@@ -2746,22 +2890,48 @@ function rbSide(t,i){if(typeof i==='string')return {name:i,color:'#b9a3f2',art:'
 function rbMatch(t,ids,mode,size,game,representatives=null){
  const sides=ids.map((i,k)=>({...rbSide(t,i),...(representatives?.[k]?.length?{members:representatives[k]}:{})}));
  const counts=ids.map((_,i)=>representatives?.[i]?.length||size);
- return '<div class="rb-match '+(sides.length>4?'rb-many':'')+'">'+sides.map((side,i)=>'<div class="rb-match-side" style="--rb-color:'+esc(side.color)+'">'+(side.art||'')+'<strong>'+esc(side.name)+'</strong>'+rbRoster(side.members)+(size&&side.members.length>size?'<small>Máx. '+size+'</small>':'')+'</div>').join('')+'</div>'+(mode?'<div class="rb-format">'+catalogDrawing(ids.length,size,mode==='ffa',counts)+'<span>'+esc(mode==='ffa'?'FFA individual':counts.join(' vs '))+'</span></div>':'');
+ return '<div class="rb-match '+(sides.length>4?'rb-many':sides.length===2?'fx-duel':'')+'">'+sides.map((side,i)=>'<div class="rb-match-side" style="--rb-color:'+esc(side.color)+'">'+(side.art||'')+'<strong>'+esc(side.name)+'</strong>'+rbRoster(side.members)+(size&&side.members.length>size?'<small>Máx. '+size+'</small>':'')+'</div>').join('')+(sides.length===2?'<span class="fx-versus" aria-label="contra">VS</span>':'')+'</div>'+(mode?'<div class="rb-format">'+catalogDrawing(ids.length,size,mode==='ffa',counts)+'<span>'+esc(mode==='ffa'?'FFA individual':counts.join(' vs '))+'</span></div>':'');
 }
 function rbPhaseStrip(t){const order=t.short?[[ 'salvation','FFA de Salvación'],['pairs','Alianzas'],['final','Top 4 y BO5']]:[['privilege','Privilegio'],['assembly','Asamblea'],['draft2','Segundo draft'],['survival','Supervivencia'],['salvation','FFA de Salvación'],['final','Top 4 y BO5']],phase=t.phase==='lastSave'?'salvation':['odd','alliances'].includes(t.phase)?'pairs':t.phase,at=order.findIndex(x=>x[0]===phase);
  return '<div class="rb-phase-strip" style="--rb-step-count:'+order.length+'" aria-label="Progreso del torneo">'+order.map(([id,label],i)=>'<div class="'+(i===at?'current':i<at?'complete':'')+'" '+(i===at?'aria-current="step"':'')+'><span>'+(i<at?'✓':i+1)+'</span><small>'+label+'</small></div>').join('')+'</div>';
 }
 function rbTeamCards(t){return '<div class="rb-team-grid">'+t.teams.map((x,i)=>{const side=rbTeam(t,i);return '<article class="rb-team-card '+(x.eliminated?'rb-eliminated':'')+'" style="--rb-color:'+esc(side.color)+'">'+side.art+'<h3>'+esc(side.name)+'</h3>'+rbRoster(x.members)+(Number.isInteger(x.lives)?'<div class="rb-life-label"><b>'+x.lives+'</b><span> / '+(t.startingLives??3)+' vidas</span></div><div class="rb-hearts" aria-label="'+x.lives+' de '+(t.startingLives??3)+' vidas">'+Array.from({length:t.startingLives??3},(_,j)=>'<span class="'+(j<x.lives?'':'lost')+'">♥</span>').join('')+'</div>':'')+(x.eliminated?'<span class="rb-status out">Eliminado</span>':t.tie?.includes(i)?'<span class="rb-status out">Desempate</span>':'')+'</article>';}).join('')+'</div>';}
 function rbPairCards(t){const r=t.bracket,is3=t.pairs.length===3;return '<div class="rb-team-grid rb-pair-grid">'+t.pairs.map((p,i)=>{const s=rbPair(t,i),qualified=r.direct===i||(!is3&&r.results[2]?.winner===i)||t.qualified?.includes(i),out=r.eliminated.includes(i);return '<article class="rb-team-card '+(out?'rb-eliminated':'')+'" style="--rb-color:'+s.color+'"><h3>'+s.name+'</h3>'+rbRoster(p)+(t.pairNegotiation?.locked?.[i]?'<small class="rb-pair-source">'+esc(rbPairSource(t.pairNegotiation.locked[i].source))+'</small>':'')+(is3?'<div class="rb-win-dots">'+[1,2].map(n=>'<span class="'+(r.wins[i]>=n?'won':'')+'">★</span>').join('')+'</div>':'')+(qualified?'<span class="rb-status qualified">Clasificada</span>':out?'<span class="rb-status out">Eliminada</span>':'')+'</article>';}).join('')+'</div>';}
+function pairBadge(t,i){
+ const members=t.pairs?.[i];
+ if(!members)return '<span class="muted">Por definir</span>';
+ return `<span class="fx-pair" style="--accent:${rbColors[i]}"><span class="fx-faces">${members.map(avatar).join('')}</span><span><b>Pareja ${String.fromCharCode(65+i)}</b><small>${members.map(esc).join(' + ')}</small></span></span>`;
+}
 function rbBracket(t){const r=t.bracket,w=r.results,is3=t.pairs.length===3;
  const pair=i=>Number.isInteger(i)?'Pareja '+String.fromCharCode(65+i):'Por definir';
- if(is3){return '<div class="rb-cycle"><div class="rb-section-heading"><h3>Alianzas · 4 partidas</h3><small>Tres cruces y muerte súbita</small></div><div class="rb-cycle-grid">'+r.schedule.map((ids,i)=>{const match=t.history.filter(x=>x.stage==='alliances'&&x.cycle===r.cycle&&x.label!=='Muerte súbita')[i];return '<article class="rb-bracket-match '+(!match&&r.direct===null&&i===r.step?'active':'')+'"><small>Partida '+(i+1)+'</small>'+ids.map(id=>'<div class="'+(match?.winner===id?'winner':'')+'">'+pair(id)+(match?.winner===id?' ✓':'')+'</div>').join('')+'</article>';}).join('')+'<article class="rb-bracket-match '+(r.direct!==null?'active':'')+'"><small>Muerte súbita</small>'+ (r.direct===null?'<div>Por definir</div><div>Por definir</div>':[0,1,2].filter(i=>i!==r.direct).map(i=>'<div>'+pair(i)+'</div>').join(''))+'</article></div>'+(r.tieReason?'<p class="rb-notice">Pase directo: '+pair(r.direct)+' · '+esc(r.tieReason)+'</p>':'')+'</div>';}
- const node=(i,label,ids)=>'<article class="rb-bracket-match '+(w.length===i?'active':'')+'"><small>'+label+'</small>'+ids.map(id=>'<div class="'+(w[i]&&w[i].winner===id?'winner':'')+'">'+pair(id)+(w[i]&&w[i].winner===id?' ✓':'')+'</div>').join('')+'</article>';
+ const matchCard=(label,ids,active,winner)=>`<article class="rb-bracket-match ${active?'active':''}">
+  <small>${label}${active?' · Ahora':''}</small>
+  ${ids.map(id=>{const won=Number.isInteger(id)&&id===winner;
+   return '<div class="'+(won?'winner':'')+'">'+pairBadge(t,id)+(won?' ✓':'')+'</div>';
+  }).join('<em class="fx-pair-vs">VS</em>')}</article>`;
+ if(is3){
+  const games=t.history.filter(x=>x.stage==='alliances'&&x.cycle===r.cycle);
+  const rounds=r.schedule.map((ids,i)=>matchCard('Partida '+(i+1),ids,r.direct===null&&i===r.step,games[i]?.winner));
+  const tie=r.direct===null?[null,null]:[0,1,2].filter(i=>i!==r.direct);
+  rounds.push(matchCard('Muerte súbita',tie,r.direct!==null&&!games[3],games[3]?.winner));
+  return '<div class="rb-cycle"><div class="rb-section-heading"><h3>Alianzas · 4 partidas</h3><small>Tres cruces y muerte súbita</small></div><div class="rb-cycle-grid">'+rounds.join('')+'</div>'+(r.tieReason?'<p class="rb-notice">Pase directo · '+pair(r.direct)+' · '+esc(r.tieReason)+'</p>':'')+'</div>';
+ }
+ const node=(i,label,ids)=>matchCard(label,ids,w.length===i,w[i]?.winner);
  return '<div class="rb-bracket"><div class="rb-section-heading"><h3>Upper bracket</h3><small>Primera plaza</small></div><div class="rb-bracket-grid"><div>'+node(0,'Semifinal 1',r.schedule[0])+node(1,'Semifinal 2',r.schedule[1])+'</div><div class="rb-bracket-next">'+node(2,'Clasificación',[w[0]?.winner,w[1]?.winner])+'</div><div class="rb-bracket-qualifier"><small>CLASIFICADA</small><strong>'+pair(w[2]?.winner)+'</strong></div></div><div class="rb-section-heading"><h3>Lower bracket</h3><small>Segunda plaza</small></div><div class="rb-bracket-grid"><div>'+node(3,'Eliminación',[w[0]?.loser,w[1]?.loser])+'</div><div class="rb-bracket-next">'+node(4,'Clasificación',[w[2]?.loser,w[3]?.winner])+'</div><div class="rb-bracket-qualifier"><small>CLASIFICADA</small><strong>'+pair(w[4]?.winner)+'</strong></div></div></div>';
+}
+function pastParticipants(t,x){
+ const sides=x.teams||[];
+ const badges=sides.map(i=>{
+  if(typeof i==='string')return `<span class="fx-player">${avatar(i)}${esc(i)}</span>`;
+  if(x.stage==='alliances')return pairBadge(t,i);
+  const id=captainIdentity(t.teams[i]?.captain,i);
+  return `<span class="fx-player" title="${esc(id.name)}">${identityMark(id)}${esc(t.teams[i]?.captain||id.name)}</span>`;
+ });
+ return '<div class="fx-history">'+badges.join(sides.length===2?'<em>VS</em>':'')+'</div>';
 }
 function rbHistory(t){
  const label=(x,i)=>typeof i==='string'?i:x.stage==='alliances'?'Pareja '+String.fromCharCode(65+i):t.teams[i]?captainIdentity(t.teams[i].captain,i).name:'Equipo '+String.fromCharCode(65+i);
- return '<div class="rb-history">'+(t.archivedPairs?.history||[]).map(x=>'<article><div><small>Archivada · Sin efecto en la clasificación</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.eliminated||('Ganó '+(t.archivedPairs.pairs[x.winner]||[]).join(' y ')))+'</small></div></article>').join('')+(t.history.length?t.history.slice().reverse().map((x,i)=>'<article><div><small>Ronda '+(t.history.length-i)+' · '+esc(x.label||BETA_PHASES[x.stage]||x.stage)+'</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.format||'')+'</small></div><div><small>'+esc((x.teams||[]).map(j=>label(x,j)).join(' vs '))+'</small><strong>'+esc(x.eliminated?'Eliminado: '+x.eliminated:'Ganador: '+label(x,x.winner))+'</strong>'+(x.stage==='alliances'&&t.bracket?.annulled.includes(x.cycle)?'<span class="rb-status out">Ciclo anulado</span>':'')+'</div></article>').join(''):'<p class="muted">Aún no hay partidas registradas.</p>')+'</div>';
+ return '<div class="rb-history">'+(t.archivedPairs?.history||[]).map(x=>'<article><div><small>Archivada · Sin efecto en la clasificación</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.eliminated||('Ganó '+(t.archivedPairs.pairs[x.winner]||[]).join(' y ')))+'</small></div></article>').join('')+(t.history.length?t.history.slice().reverse().map((x,i)=>'<article><div><small>Ronda '+(t.history.length-i)+' · '+esc(x.label||BETA_PHASES[x.stage]||x.stage)+'</small><h3>'+esc(x.game)+'</h3><small>'+esc(x.format||'')+'</small></div><div>'+pastParticipants(t,x)+'<strong>'+esc(x.eliminated?'Eliminado: '+x.eliminated:'Ganador: '+label(x,x.winner))+'</strong>'+(x.stage==='alliances'&&t.bracket?.annulled.includes(x.cycle)?'<span class="rb-status out">Ciclo anulado</span>':'')+'</div></article>').join(''):'<p class="muted">Aún no hay partidas registradas.</p>')+'</div>';
 }
 
 let rbSceneKey='',rbSceneTimer=0,rbSceneDismissed='',rbSceneDismissedEvent='',rbSceneAudio=null,rbSceneAudioKey='',rbSceneAudioFadeEnd=0,rbSceneHold=false,rbMusicWanted=false;
@@ -3344,7 +3514,7 @@ function applySideView(){
  $('rating-backup').classList.toggle('hide',!host||page!=='skills');$('clash-settings').classList.toggle('hide',!host||page!=='settings');
  document.querySelector('.music').classList.toggle('hide',page!=='music');
  const roster=$('skills-roster');roster.classList.toggle('hide',!host||page!=='skills');if(host&&page==='skills'){roster.innerHTML='<h2>Perfiles de jugadores</h2><div class="pool">'+state.players.map(n=>`<button class="player" data-skill-player="${esc(n)}">${avatar(n)}<span class="name">${esc(n)}</span><small>${state.ratings[n]?'Valorado':'Pendiente'}</small></button>`).join('')+'</div>';roster.querySelectorAll('[data-skill-player]').forEach(b=>b.onclick=()=>openDetail(b.dataset.skillPlayer));}
- const groups=$('groups-view');groups.classList.toggle('catalog-only',page==='catalog');groups.querySelector('.grouphero')?.classList.toggle('hide',!competition||page==='fixtures');groups.querySelector('.rb-arena-hero')?.classList.toggle('hide',!competition);groups.querySelector('.rb-arena-recap')?.classList.toggle('hide',page!=='standings');if(complete){$('champ-table')?.classList.toggle('hide',page!=='standings');$('group-spotlight')?.classList.toggle('hide',page!=='fixtures');$('group-rounds')?.classList.toggle('hide',!['fixtures','results','catalog'].includes(page)||page==='fixtures'&&!host&&!currentDay(state)&&state.groups?.rounds.some(r=>r.winner==='pending'&&r.locked));groups.querySelector('.groupgrid')?.classList.toggle('hide',page!=='teams');groups.querySelector('.game-catalog')?.classList.toggle('hide',page!=='catalog');groups.querySelector('.appearance-budget')?.classList.toggle('hide',page!=='catalog');}
+ const groups=$('groups-view');groups.classList.toggle('catalog-only',page==='catalog');groups.querySelector('.grouphero')?.classList.toggle('hide',!competition||page==='fixtures');groups.querySelector('.rb-arena-hero')?.classList.toggle('hide',!competition||page==='fixtures'||page==='results');groups.querySelector('.rb-arena-recap')?.classList.toggle('hide',page!=='standings');if(complete){$('champ-table')?.classList.toggle('hide',page!=='standings');$('group-spotlight')?.classList.toggle('hide',page!=='fixtures');$('group-rounds')?.classList.toggle('hide',!['fixtures','results','catalog'].includes(page));groups.querySelector('.groupgrid')?.classList.toggle('hide',page!=='teams');groups.querySelector('.game-catalog')?.classList.toggle('hide',page!=='catalog');groups.querySelector('.appearance-budget')?.classList.toggle('hide',page!=='catalog');}
 }
 function selectSidePage(page){if(!allowedSidePage(page))return;if(!prizePending(state)&&role!=='host'&&state.groups?.rounds.some(r=>r.winner==='pending'&&r.locked)&&page!=='fixtures')page='fixtures';sideSelecting=true;sidePage=page;if(sideGroupPages.includes(page)||page==='catalog'){groupTab=page==='catalog'?'fixtures':page;renderGroups();showPhase(true);}else if(page==='draft')showPhase(false);applySideView();sideSelecting=false;if(window.matchMedia('(max-width:850px)').matches){setNav(false);$('nav-toggle').focus();}window.scrollTo(0,0);}
 $('nav-toggle').onclick=()=>setNav(!navOpen);$('side-close').onclick=()=>{setNav(false);$('nav-toggle').focus();};$('nav-overlay').onclick=()=>{setNav(false);$('nav-toggle').focus();};document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>selectSidePage(b.dataset.page));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&navOpen&&!document.querySelector('dialog[open]')){setNav(false);$('nav-toggle').focus();}});window.matchMedia('(max-width:850px)').addEventListener('change',e=>{if(navWasMobile!==e.matches){navWasMobile=e.matches;setNav(!e.matches);}});setNav(!navWasMobile);
