@@ -1,5 +1,6 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {advancePrizeReveal,initial,apply,activePlayers,upgradeState,draftComplete,clockInfo,expirePick,expireLineups,expireAssembly,advancePairNegotiation,advanceDraft2,advanceLaterLineups,publicTournamentState,advanceFinalAutostart,current,teamLabel,teamIndices,teamId,roundFormat,TEAM_IDENTITIES}=require('./model');
+const {createFeed}=require('./announcements');
 const html=fs.readFileSync(path.join(__dirname,'index.html'));
 let teamArtwork=null;try{const data=fs.readFileSync(path.join(__dirname,'assets','teams','team-artwork.webp'));if(data.length>12&&data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP')teamArtwork=data;}catch(e){if(e.code!=='ENOENT')console.warn('Team artwork unavailable');}
 const individualTeamLogos=new Set(Object.keys(TEAM_IDENTITIES).map(name=>name.replace(/\s+/g,'-')+'.webp'));
@@ -133,6 +134,17 @@ async function discordAuth(req,res,u){
 let webhookURL=null;try{const u=new URL(process.env.DISCORD_WEBHOOK_URL||'');if(u.origin==='https://discord.com'&&/^\/api\/(?:v10\/)?webhooks\/\d{17,20}\/[\w.-]+$/.test(u.pathname)&&!u.username&&!u.password){u.search='wait=true';u.hash='';webhookURL=u.toString();}}catch{}
 let announcementQueue=Promise.resolve(),queued=0;
 function announcement(text){if(!webhookURL||!text||queued>=100)return;queued++;announcementQueue=announcementQueue.then(async()=>{try{const payload={username:'Burundis Bot',content:text,allowed_mentions:{parse:[]}};const response=await fetch(webhookURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(5000)});if(!response.ok)console.warn('Discord announcement failed:',response.status);}catch{console.warn('Discord announcement unavailable');}finally{queued--;}});}
+const tournamentFeed=webhookURL?createFeed(announcement):null;
+function commitEvent(next,a={}){
+ const before=record.state;
+ persist(next);
+ if(!tournamentFeed)return;
+ // A notification failure must never turn a saved action into a failed request.
+ try{
+  announceAction(before,next.state,a);
+  tournamentFeed.update(before,next.state,a.type,Date.now());
+ }catch{console.warn('Discord event unavailable');}
+}
 function announceAction(before,after,a){
  const team=i=>teamLabel(after,i),winner={...Object.fromEntries(teamIndices(after).map(i=>[teamId(i),team(i)])),draw:'Empate',pending:'Pendiente'};
  if(a.type==='start')announcement('👑 **DRAFT INICIADO** — '+teamIndices(after).map(team).join(' vs. '));
@@ -141,26 +153,25 @@ function announceAction(before,after,a){
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
  if(a.type==='groupEliminate'){announcement('**EQUIPO ELIMINADO** — '+teamLabel(after,a.team));}
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
- if(a.type==='groupRoulette'){const r=after.groups.rounds.at(-1);announcement('🎲 **SORTEO DE JUEGO** — '+r.title+' · '+(r.teams||teamIndices(after)).map(team).join(' vs. ')+' · '+(r.mode==='ffa'?'FFA':r.teams.map(()=>r.size).join(' vs ')));}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index],p=after.groups.resultPresentation;if(p&&p.id!==before.groups?.resultPresentation?.id)announcement('🏆 **'+(p.day?'RESULTADOS DE JORNADA '+p.day:'RESULTADO')+'** — '+p.rounds.map(x=>x.title+' · '+winner[x.winner]).join(' | '));else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);
 }
 // One authoritative timer per process. Check deadlines again before API actions.
 function advanceExpiredPick(now=Date.now()){
  const t=clockInfo(record.state,now);if(!t||t.paused||!t.expired)return false;
- const before=record.state,next=structuredClone(record);
+ const next=structuredClone(record);
  if(!expirePick(next.state,now,max=>crypto.randomInt(max)))return false;
- persist(next);announceAction(before,record.state,{type:'pick'});return true;
+ commitEvent(next,{type:'pick'});return true;
 }
 function advanceExpiredLineups(now=Date.now()){if(!record.state.groups?.rounds.some(r=>r.winner==='pending'&&!r.locked&&!r.lineupResolved&&Number.isFinite(r.lineupDeadline)&&now>=r.lineupDeadline))return false;const next=structuredClone(record);if(!expireLineups(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
-function advanceExpiredAssembly(now=Date.now()){const t=record.state.later;if(t?.phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now<t.assemblyDeadline)return false;const next=structuredClone(record);if(!expireAssembly(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
-function advanceAllianceNegotiation(now=Date.now()){const t=record.state.later;if(t?.phase!=='pairs'||t.pairNegotiation&&now<t.pairNegotiation.deadline)return false;const next=structuredClone(record);if(!advancePairNegotiation(next.state,now,max=>crypto.randomInt(max)))return false;persist(next);return true;}
-function advanceFeedbackTimers(now=Date.now()){let t=record.state.later;if(t?.phase==='draft2'&&(!Number.isFinite(t.draft2Deadline)||now>=t.draft2Deadline)){const next=structuredClone(record);if(advanceDraft2(next.state,now,max=>crypto.randomInt(max)))persist(next);}
- t=record.state.later;const p=t?.pendingRound;if(p?.representatives&&!p.lineupLocked&&now>=p.lineupDeadline){const next=structuredClone(record);if(advanceLaterLineups(next.state,now,max=>crypto.randomInt(max)))persist(next);}
- t=record.state.later;if(t?.phase==='final'&&t.finale?.picks.length===5&&!t.finale.started&&!t.finale.champion){const next=structuredClone(record);if(advanceFinalAutostart(next.state,now,max=>crypto.randomInt(max)))persist(next);}}
+function advanceExpiredAssembly(now=Date.now()){const t=record.state.later;if(t?.phase!=='assembly'||!Number.isFinite(t.assemblyDeadline)||now<t.assemblyDeadline)return false;const next=structuredClone(record);if(!expireAssembly(next.state,now,max=>crypto.randomInt(max)))return false;commitEvent(next);return true;}
+function advanceAllianceNegotiation(now=Date.now()){const t=record.state.later;if(t?.phase!=='pairs'||t.pairNegotiation&&now<t.pairNegotiation.deadline)return false;const next=structuredClone(record);if(!advancePairNegotiation(next.state,now,max=>crypto.randomInt(max)))return false;commitEvent(next);return true;}
+function advanceFeedbackTimers(now=Date.now()){let t=record.state.later;if(t?.phase==='draft2'&&(!Number.isFinite(t.draft2Deadline)||now>=t.draft2Deadline)){const next=structuredClone(record);if(advanceDraft2(next.state,now,max=>crypto.randomInt(max)))commitEvent(next);}
+ t=record.state.later;const p=t?.pendingRound;if(p?.representatives&&!p.lineupLocked&&now>=p.lineupDeadline){const next=structuredClone(record);if(advanceLaterLineups(next.state,now,max=>crypto.randomInt(max)))commitEvent(next);}
+ t=record.state.later;if(t?.phase==='final'&&t.finale?.picks.length===5&&!t.finale.started&&!t.finale.champion){const next=structuredClone(record);if(advanceFinalAutostart(next.state,now,max=>crypto.randomInt(max)))commitEvent(next);}}
 function advancePrizeTimer(now=Date.now()){const d=record.state.prizes?.batches?.[0]?.draw;if(!d||!['spinning','cataIntro'].includes(d.stage)||now<d.revealAt)return false;const next=structuredClone(record);if(!advancePrizeReveal(next.state,now))return false;persist(next);return true;}
 let lastClockError=0;
-const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();advancePrizeTimer();}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
+const draftTicker=setInterval(()=>{try{advanceExpiredPick();advanceExpiredLineups();advanceExpiredAssembly();advanceAllianceNegotiation();advanceFeedbackTimers();advancePrizeTimer();tournamentFeed?.tick(Date.now());}catch(e){const now=Date.now();if(now-lastClockError>=10000){lastClockError=now;console.error('Automatic pick could not be persisted:',e.message);}}},200);
 draftTicker.unref();
 async function read(req){let str='';for await(const c of req){str+=c;if(str.length>10000)throw Error('Solicitud demasiado grande.');}return JSON.parse(str||'{}');}
 http.createServer(async(req,res)=>{try{
@@ -224,10 +235,10 @@ http.createServer(async(req,res)=>{try{
   if(who==='viewer'&&!participantAction)return send(res,403,{error:'Acceso de solo lectura.'});
   if(who!=='host'&&!['pick','groupLineup','groupRoulette','betaSelectGame'].includes(a.type)&&!participantAction)return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});
-  const before=record.state,next=structuredClone(record);
+  const next=structuredClone(record);
   if(a.type==='rotate'&&who==='host'){next.epoch=token();next.state.rev++;}
   else {apply(next.state,a,who,now,max=>crypto.randomInt(max),actor);if(a.type==='reset')next.epoch=token();}
-  persist(next);announceAction(before,record.state,a);return send(res,200,snapshot(req,requestRole(req)));
+  commitEvent(next,a);return send(res,200,snapshot(req,requestRole(req)));
  }
  return send(res,405,{error:'Método inválido.'});
  }catch(e){return send(res,400,{error:e.message});}}).listen(process.env.PORT||3000,'0.0.0.0',()=>console.log('Burundis Draft en puerto '+(process.env.PORT||3000)));
