@@ -724,7 +724,14 @@ function planTournament(source,opts={}){
   const fixture=fixtures.find(x=>x.teams===ids);
   slot((fixture?.day?'J'+fixture.day+' · ':'')+ids.map(i=>String.fromCharCode(65+i)).join(' vs. '),'groups','duel',2,sizes,ids);
  }
- const ffaSize=members.some(team=>team.length===2||balancedGroups(s)&&team.length===3)?1:2;
+ // Compensated trios can send two to each FFA if the remaining duels still fit.
+ const smallFFA=members.some((team,i)=>{
+  if(team.length===2)return true;
+  if(!balancedGroups(s)||team.length!==3)return false;
+  const duels=pending.filter(pair=>pair.includes(i)).length;
+  return !compensateGroupTrios(s)||team.reduce((sum,name)=>sum+left[name],0)<2*(duels+ffas);
+ });
+ const ffaSize=smallFFA?1:2;
  for(let i=0;i<ffas;i++)slot('FFA de grupos '+(3-ffas+i),'groups','ffa',4,[ffaSize],[0,1,2,3]);
  if(longest.rescue)slot('Rescate de 1 jugador','groups','ffa',longest.out,[1]);
  if(longest.survival){
@@ -1005,10 +1012,15 @@ function scheduledAction(s,a){
 }
 function newGroups(s,rng){return {ffaPoints:GROUP_FFA_POINTS,players:Object.fromEntries(activePlayers(s).map(n=>[n,{points:0,eliminated:false}])),rounds:[],nextRoundId:1,matchTarget:null,eliminatedTeams:[],ceremony:null,firstPhaseClosed:false,...groupCalendar(s,rng)};}
 function balancedGroups(s){return s.lifeMode==='balanced'&&teamCount(s)===4&&activePlayers(s).length>=8;}
+function compensateGroupTrios(s){
+ const count=activePlayers(s).length;
+ return balancedGroups(s)&&count>=13&&count<=15;
+}
 function groupLives(s,name){
  if(!balancedGroups(s))return s.appearanceLimit||4;
  const i=s.captains.indexOf(name),team=i>=0?i:s.picks.find(p=>p.name===name)?.team;
- return team!==undefined&&teamMembers(s,team).length===2?4:3;
+ const size=team===undefined?0:teamMembers(s,team).length;
+ return size===2||(size===3&&compensateGroupTrios(s))?4:3;
 }
 function freeTie(s,id=null){return !!scheduledSlot(s,id)?.tie;}
 function appearances(s,name,exceptId=null){return (s.groups?.rounds||[]).reduce((sum,r)=>sum+(r.id!==exceptId&&!r.freeTie&&Array.isArray(r.lineups)&&r.lineups.some(team=>Array.isArray(team)&&team.includes(name))?1:0),0);}
@@ -2213,6 +2225,10 @@ $('pool').innerHTML=av.length?av.map(n=>`<button class="player" data-name="${esc
 let lineupEdit=null,roundDraft={gameId:GAME_CATALOG[0].id,size:GAME_CATALOG[0].size,title:''};
 function roundLabels(){return {...Object.fromEntries(teamIndices(state).map(i=>[teamId(i),teamName(i)])),draw:'Empate',pending:'Pendiente',cancelled:'Cancelada'};}
 function roundOptions(winner,r){return Object.entries(roundLabels()).filter(([v])=>!r||['pending','draw',...matchTeams(state,r).map(teamId)].includes(v)).map(([v,l])=>`<option value="${v}" ${v===winner?'selected':''}>${esc(l)}</option>`).join('');}
+function balancedLifeLabel(s){
+ if(compensateGroupTrios(s))return '4 vidas por jugador en tríos y 3 en equipos de 4';
+ return '3 vidas por jugador y 4 en parejas';
+}
 function appearanceTag(n){const used=appearances(state,n),left=Math.max(0,groupLives(state,n)-used);return `<span class="appearance" title="${used} participaciones reservadas o bloqueadas de ${groupLives(state,n)}">${groupLives(state,n)<=8?Array.from({length:groupLives(state,n)},(_,i)=>`<i class="${i<left?'':'used'}"></i>`).join(''):''}<span class="${left?'':'exhausted'}">${left}/${groupLives(state,n)} disponibles${left?'':' · AGOTADO'}</span></span>`;}
 function sizeOptions(size,teams=matchSelection||activeTeams(state),rule=gameRule(state,roundDraft.gameId),exceptId=null){const g=gameById(exceptId===null?roundDraft.gameId:state.groups.rounds.find(r=>r.id===exceptId)?.gameId,state);return groupSizes(state,teams,g,exceptId).map(n=>`<option value="${n}" ${n===size?'selected':''}>${flexibleGroupSquads(state,teams,exceptId)?'Hasta '+n+' por equipo':teams.map(()=>n).join(' vs ')}</option>`).join('');}
 let groupTab='fixtures',matchSelection=null,ceremonySeen='',ceremonyTimer=0;
@@ -2609,7 +2625,7 @@ function renderGroups(){
  const alive=activePlayers(state).filter(n=>!g.players[n]?.eliminated).length;
  const wins=side=>rounds.filter(r=>r.winner===side).length;
  const cards=teamIndices(state).map(i=>{const members=teamMembers(state,i);return `<article class="panel groupcard" style="--accent:${teamColor(i)}"><h2 class="team-identity-heading">${identityHeading(teamIdentity(state,i))}</h2><p class="muted">${members.filter(n=>!g.players[n]?.eliminated).length}/${members.length} en competencia</p>${controllerSummary(members.filter(n=>!g.players[n]?.eliminated))}<p class="muted">Participaciones disponibles: <strong>${members.filter(n=>!g.players[n]?.eliminated).reduce((a,n)=>a+Math.max(0,groupLives(state,n)-appearances(state,n)),0)}</strong></p>${members.map(n=>{const p=g.players[n]||{points:0,eliminated:false};return `<div class="groupplayer ${p.eliminated?'out':''}" data-name="${esc(n)}"><button class="member" data-profile="${esc(n)}">${avatar(n)}<span>${esc(n)}${n===state.captains[i]?' · C':''}<small class="playerstatus">${p.eliminated?'ELIMINADO':'EN PIE'}</small>${controllerTag(n)}${appearanceTag(n)}</span></button><div class="grouppts">${Math.max(0,groupLives(state,n)-appearances(state,n))}<small>USOS</small></div>${host?`<div class="groupedit"><label><input type="checkbox" ${p.eliminated?'checked':''}> Eliminado</label><button class="small" data-save-player>Guardar</button></div>`:''}</div>`;}).join('')}</article>`;}).join('');
- $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?balancedGroups(state)?`<strong>Vidas equilibradas · 3 por jugador, 4 en parejas</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):'<p class="muted" style="padding:12px 0">Todavía no hay rondas registradas.</p>'}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
+ $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?balancedGroups(state)?`<strong>Vidas equilibradas · ${balancedLifeLabel(state)}</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):'<p class="muted" style="padding:12px 0">Todavía no hay rondas registradas.</p>'}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
  $('groups-view').querySelectorAll('[data-confirm-controllers]').forEach(b=>b.onclick=()=>act({type:'groupConfirmControllers',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));
  $('groups-view').querySelectorAll('[data-reopen-lineup]').forEach(b=>b.onclick=()=>act({type:'groupReopenLineup',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));$('groups-view').querySelectorAll('[data-group-tab]').forEach(b=>b.onclick=()=>{groupTab=b.dataset.groupTab;renderGroups();});$('group-spotlight').classList.toggle('hide',groupTab!=='fixtures');$('group-rounds').classList.toggle('hide',!['fixtures','results'].includes(groupTab));$('groups-view').querySelector('.groupgrid').classList.toggle('hide',groupTab!=='teams');$('champ-table').classList.toggle('hide',groupTab!=='standings');$('groups-view').querySelector('.rb-arena-recap')?.classList.toggle('hide',groupTab!=='standings');if($('rb-tie'))$('rb-tie').onclick=async()=>{if(await act({type:'groupTie',rev:state.rev}))selectSidePage('fixtures');};if($('save-target'))$('save-target').onclick=()=>act({type:'groupTarget',target:$('match-target').value?Number($('match-target').value):null});if($('eliminate-last'))$('eliminate-last').onclick=()=>{if(confirm('¿Confirmar eliminación del equipo en último lugar?'))act({type:'groupEliminate',team:Number($('eliminate-last').dataset.team)});};if($('manual-eliminate'))$('manual-eliminate').onclick=()=>{const team=Number($('manual-team').value);if(confirm('¿Eliminar '+teamName(team)+'? Se cancelarán sus partidas pendientes.'))act({type:'groupEliminate',team,manual:true});};if($('fallen-pref-volume'))$('fallen-pref-volume').oninput=e=>{fallenVolume=Number(e.target.value);$('fallen-pref-value').textContent=fallenVolume+'%';saveFallenPrefs();};if($('fallen-pref-mute'))$('fallen-pref-mute').onchange=e=>{fallenMuted=e.target.checked;saveFallenPrefs();};if($('replay-fallen'))$('replay-fallen').onclick=()=>state.groups.ceremony.pending?act({type:'groupCinemaStart',rev:state.rev}):playFallen(state.groups.ceremony,true);$('group-spotlight').dataset.active=rouletteActive(state,serverNow())?'1':'0';
  const target=$('spotlight-round-link');if(target)target.onclick=()=>{$('groups-view').querySelector('[data-id="'+target.dataset.roundTarget+'"]')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});};
@@ -2681,7 +2697,7 @@ function renderLaunch(){
   el.querySelectorAll('input,button').forEach(b=>b.disabled=true);
   if(!await act({type:'playerActive',name:state.players[Number(box.value)],active:box.checked}))renderLaunch();
  });
- el.querySelector('.rb-checks').insertAdjacentHTML('beforebegin','<div class="panel" style="padding:16px;margin:16px 0"><div class="bar"><strong>Vidas en Grupos</strong><label style="display:flex;align-items:center;gap:10px"><input role="switch" type="checkbox" id="classic-lives" style="width:22px;height:22px;accent-color:#ffd56a" '+(state.lifeMode==='fixed'&&state.appearanceLimit===4?'checked ':'')+(locked?'disabled':'')+'>4 vidas para todos</label></div><p>'+(state.lifeMode==='balanced'?'Equilibrado · 3 vidas por jugador en equipos de 3 o 4. Los equipos de 2 reciben 4 por jugador.':'Límite fijo · '+state.appearanceLimit+' vidas por jugador.')+'</p><small>Los capitanes pueden enviar menos jugadores. El desempate no consume vidas.</small></div>');
+ el.querySelector('.rb-checks').insertAdjacentHTML('beforebegin','<div class="panel" style="padding:16px;margin:16px 0"><div class="bar"><strong>Vidas en Grupos</strong><label style="display:flex;align-items:center;gap:10px"><input role="switch" type="checkbox" id="classic-lives" style="width:22px;height:22px;accent-color:#ffd56a" '+(state.lifeMode==='fixed'&&state.appearanceLimit===4?'checked ':'')+(locked?'disabled':'')+'>4 vidas para todos</label></div><p>'+(state.lifeMode==='balanced'?'Equilibrado · '+balancedLifeLabel(state):'Límite fijo · '+state.appearanceLimit+' vidas por jugador.')+'</p><small>Los capitanes pueden enviar menos jugadores. El desempate no consume vidas.</small></div>');
  $('classic-lives').onchange=async e=>{
   const mode=e.target.checked?'fixed':'balanced';
   el.querySelectorAll('input,button').forEach(b=>b.disabled=true);
@@ -3125,7 +3141,7 @@ const catalogLabels={alliances:'Alianzas 2v2',groups:'Fase de grupos',survival:'
 function catalogPhaseFlow(){
  const lives=state.later?.phase==='survival'?(state.later.startingLives??3):4;
  const phases=[
-  ['groups',4,3,balancedGroups(state)?'3 vidas · 4 en parejas':state.appearanceLimit+' vidas por jugador'],
+  ['groups',4,3,balancedGroups(state)?balancedLifeLabel(state):state.appearanceLimit+' vidas por jugador'],
   ...(activePlayers(state).length<=10?[['salvation',salvationCapacity(activePlayers(state).length),1,'5 partidas · 6 clasificados'],['alliances',2,2,'3 parejas · 4 partidas']]:[['survival',3,3,lives+' vidas por equipo'],['salvation',8,1,'4 partidas · 4 salvados']]),
   ['top4',4,1,topFourRounds(state.later)+' juegos · 2 finalistas'],
   ['final',2,1,'1v1 · 3 victorias']

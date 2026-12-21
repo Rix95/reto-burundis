@@ -283,7 +283,14 @@ function planTournament(source,opts={}){
   const fixture=fixtures.find(x=>x.teams===ids);
   slot((fixture?.day?'J'+fixture.day+' · ':'')+ids.map(i=>String.fromCharCode(65+i)).join(' vs. '),'groups','duel',2,sizes,ids);
  }
- const ffaSize=members.some(team=>team.length===2||balancedGroups(s)&&team.length===3)?1:2;
+ // Compensated trios can send two to each FFA if the remaining duels still fit.
+ const smallFFA=members.some((team,i)=>{
+  if(team.length===2)return true;
+  if(!balancedGroups(s)||team.length!==3)return false;
+  const duels=pending.filter(pair=>pair.includes(i)).length;
+  return !compensateGroupTrios(s)||team.reduce((sum,name)=>sum+left[name],0)<2*(duels+ffas);
+ });
+ const ffaSize=smallFFA?1:2;
  for(let i=0;i<ffas;i++)slot('FFA de grupos '+(3-ffas+i),'groups','ffa',4,[ffaSize],[0,1,2,3]);
  if(longest.rescue)slot('Rescate de 1 jugador','groups','ffa',longest.out,[1]);
  if(longest.survival){
@@ -564,10 +571,15 @@ function scheduledAction(s,a){
 }
 function newGroups(s,rng){return {ffaPoints:GROUP_FFA_POINTS,players:Object.fromEntries(activePlayers(s).map(n=>[n,{points:0,eliminated:false}])),rounds:[],nextRoundId:1,matchTarget:null,eliminatedTeams:[],ceremony:null,firstPhaseClosed:false,...groupCalendar(s,rng)};}
 function balancedGroups(s){return s.lifeMode==='balanced'&&teamCount(s)===4&&activePlayers(s).length>=8;}
+function compensateGroupTrios(s){
+ const count=activePlayers(s).length;
+ return balancedGroups(s)&&count>=13&&count<=15;
+}
 function groupLives(s,name){
  if(!balancedGroups(s))return s.appearanceLimit||4;
  const i=s.captains.indexOf(name),team=i>=0?i:s.picks.find(p=>p.name===name)?.team;
- return team!==undefined&&teamMembers(s,team).length===2?4:3;
+ const size=team===undefined?0:teamMembers(s,team).length;
+ return size===2||(size===3&&compensateGroupTrios(s))?4:3;
 }
 function freeTie(s,id=null){return !!scheduledSlot(s,id)?.tie;}
 function appearances(s,name,exceptId=null){return (s.groups?.rounds||[]).reduce((sum,r)=>sum+(r.id!==exceptId&&!r.freeTie&&Array.isArray(r.lineups)&&r.lineups.some(team=>Array.isArray(team)&&team.includes(name))?1:0),0);}
