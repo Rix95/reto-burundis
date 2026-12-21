@@ -4,8 +4,8 @@ function section(start,end){const a=source.indexOf(start),b=source.indexOf(end,a
 function context(){
  let now=0,frame=null;const elements=new Map();
  const element=id=>{if(!elements.has(id))elements.set(id,{innerHTML:'',textContent:'',style:{},classList:{add(){},remove(){},toggle(){}},showModal(){this.open=true},open:false,close(){this.open=false},querySelector(){return null}});return elements.get(id);};
- const ctx=vm.createContext({state:{},gameById:id=>({name:'Juego '+id}),esc:String,serverNow:()=>now,WHEEL_COLORS:['#a','#b','#c','#d'],gameArtwork:id=>'<art>'+id+'</art>',matchTeams:()=>[0,1],$:element,window:{matchMedia:()=>({matches:false})},requestAnimationFrame:f=>{frame=f;return 1},cancelAnimationFrame:()=>{},clearTimeout:()=>{},setTimeout:()=>1,wheelAudio:()=>{},draftComplete:()=>true,selectSidePage:()=>{},syncLaterPresentation:()=>{},updateSpotlightLock:()=>{},teamName:n=>'Equipo '+n,role:'host'});
- vm.runInContext('let wheelRun=null,wheelFrame=0,wheelCloseTimer=0;'+section('function wheelPoint(', 'function wheelAudio(')+section('function closeWheel(', 'function syncWheel(')+section('function drawPanel(', 'function paintLaterTiming(')+section('function dayPanel(', 'function paintLaneWheels(')+section('function roundCard(', 'function openLineup('),ctx);
+ const ctx=vm.createContext({state:{captains:['Rix','THT']},teamIdentity:(_,i)=>({name:String(i)}),identityHeading:id=>id.name,gameById:id=>({name:'Juego '+id}),esc:String,serverNow:()=>now,WHEEL_COLORS:['#a','#b','#c','#d'],gameArtwork:id=>'<art>'+id+'</art>',matchTeams:()=>[0,1],$:element,window:{matchMedia:()=>({matches:false})},requestAnimationFrame:f=>{frame=f;return 1},cancelAnimationFrame:()=>{},clearTimeout:()=>{},setTimeout:()=>1,wheelAudio:()=>{},draftComplete:()=>true,selectSidePage:()=>{},syncLaterPresentation:()=>{},updateSpotlightLock:()=>{},teamName:n=>'Equipo '+n,role:'host'});
+ vm.runInContext('let wheelRun=null,wheelFrame=0,wheelCloseTimer=0;'+section('function wheelPoint(', 'function wheelAudio(')+section('function closeWheel(', 'function syncWheel(')+section('function drawPanel(', 'function paintLaterTiming(')+section('function dayPanel(', 'function paintLaneWheels(')+section('function fixtureBoard(', 'function openLineup('),ctx);
  return {ctx,element,advance(t){now=t;frame?.();},setNow(t){now=t;}};
 }
 const ids=Array.from({length:32},(_,i)=>'g'+(i+1));
@@ -40,6 +40,7 @@ test('parallel and pre-draw panels display only a named wheel, with no redundant
  const r={id:1,winner:'pending',gameId:'bravo',title:'Juego bravo',roulette:{candidates:pool,revealAt:6800}};
  const panel=ctx.dayPanel([{slot:{teams:[0,1],lane:1,day:1},i:0,r}],true);assert(!panel.includes('????'));assert(!panel.includes('rb-wheel-names'));for(const id of pool)assert(panel.includes('>Juego '+id+'</tspan>'));
  assert(!panel.includes('data-wheel-winner'));
+ assert.match(panel,/Rix[\s\S]*THT/);assert(!panel.includes('Juego bravo</h3>'));
  const card=ctx.roundCard(r,0,true);assert(card.includes('Sorteando juego'));assert(!card.includes('bravo'));
 });
 test('long titles are fitted, not cut, and all wheel instances have independent gradients',()=>{
