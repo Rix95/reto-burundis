@@ -149,13 +149,12 @@ test('group wheels reveal both matches independently',()=>{
 test('coronation waits for the prize break and keeps the gift private',()=>{
  const {action,auto,s,all,tick,games}=finalRoom();
  action('prizeToggle',1100,{enabled:true});
- action('prizeAdd',1200,{category:'final',name:'SecretGift'});
+ action('prizeRename',1200,{changes:[{id:s.prizes.inventory.find(x=>x.category==='final').id,name:'SecretGift'}]});
  action('betaFinalClose',2000,{override:true,ids:[games[3].id]});
  for(let i=1;i<=3;i++)action('betaFinalWin',100000*i,{winner:'Rix'});
  tick(400000);assert.doesNotMatch(all(),/es campeón/);
  const turn={batchId:s.prizes.batches[0].id,cursor:0};
- action('prizeSpin',400001,turn);
- auto(m.advancePrizeReveal,410000);
+ action('prizeReveal',400001,turn);
  action('prizeConfirm',410001,{...turn,choice:'original'});
  action('prizeNext',410002,turn);
  assert.match(all(),/Rix es campeón/);assert.doesNotMatch(all(),/SecretGift/);

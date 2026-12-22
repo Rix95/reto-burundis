@@ -82,7 +82,7 @@ test('elimination audio stops before the champion track, including the prize bre
  for(const prizes of [false,true]){
   const s=setup();
   if(prizes){
-   action(s,'prizeAdd',{category:'final',name:'Gift'});
+   action(s,'prizeRename',{changes:[{id:s.prizes.inventory.find(x=>x.category==='final').id,name:'Gift'}]});
    action(s,'prizeToggle',{enabled:true});
   }
   pick(s);
@@ -107,8 +107,8 @@ test('elimination audio stops before the champion track, including the prize bre
    assert.deepEqual(log,['out','stop out']);
    const b=s.prizes.batches[0],data={batchId:b.id,cursor:0};
    assert.deepEqual(b.players,['THT']);
-   action(s,'prizeSpin',data,'host',null,now);
-   now+=m.PRIZE_SPIN_MS;m.advancePrizeReveal(s,now);
+   action(s,'prizeReveal',data,'host',null,now);
+   assert.equal(s.prizes.batches[0].draw.stage,'revealed');
    action(s,'prizeConfirm',{...data,choice:'original'},'host',null,now);
    action(s,'prizeNext',data,'host',null,now);
   }

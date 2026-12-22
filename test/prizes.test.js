@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),m=require('../model');
 function send(s,type,args={},now=1000,role='host',actor=null){return m.apply(s,{type,rev:s.rev,...args},role,now,()=>0,actor);}
-function enable(s,category,items){for(const name of items)send(s,'prizeAdd',{category,name});if(!s.prizes.enabled)send(s,'prizeToggle',{enabled:true});}
+function enable(s,category,items){if(!s.prizes.enabled)s.prizes.inventory=[];for(const name of items)send(s,'prizeAdd',{category,name});if(!s.prizes.enabled)send(s,'prizeToggle',{enabled:true});}
 function current(s){const b=s.prizes.batches[0];return {batchId:b.id,cursor:b.cursor};}
 function turn(s,type,args={},now=1000,role='host',actor=null){return send(s,type,{...current(s),...args},now,role,actor);}
 test('group ceremony precedes gifts; viewers cannot act for other participants',()=>{
@@ -45,4 +45,80 @@ test('feature stays off until configured; no unearned or duplicate awards',()=>{
  const s=m.initial();assert(!m.queuePrizes(s,'groups',['Rix']));assert.throws(()=>send(s,'prizeToggle',{enabled:true},1000,'viewer','Rix'));
  enable(s,'groups',['A']);assert(m.queuePrizes(s,'groups',['Rix','Rix']));assert.deepEqual(s.prizes.batches[0].players,['Rix']);assert(!m.queuePrizes(s,'groups',['Rix']));
  assert.throws(()=>send(s,'prizeToggle',{enabled:false}));assert.throws(()=>turn(s,'prizeConfirm',{choice:'original'}));
+});
+
+test('46 private editable placeholders are seeded once, disabled, and existing catalogs are preserved',()=>{
+ const s=m.initial(),p=s.prizes;
+ assert(!p.enabled);assert.equal(p.inventory.length,46);
+ assert.equal(new Set(p.inventory.map(i=>i.id)).size,46);
+ assert.equal(new Set(p.inventory.map(i=>i.name)).size,46);
+ assert(p.inventory.every(i=>i.placeholder));
+ assert.deepEqual(p.inventory.reduce((counts,x)=>{counts[x.category]=(counts[x.category]||0)+1;return counts;},{}),
+  {groups:8,survival:8,salvation:8,top4:4,final:1,champion:1,catafixia:16});
+ assert.equal(m.publicTournamentState(s).prizes.inventory,undefined);
+ assert.equal(m.publicTournamentState(s,true).prizes.inventory.length,46);
+ delete s.prizes;assert(m.upgradeState(s));assert.deepEqual(s.prizes,p);
+ s.prizes.inventory=[];m.upgradeState(s);assert.deepEqual(s.prizes.inventory,[]);
+ send(s,'prizeAdd',{category:'groups',name:'Custom gift'});
+ m.upgradeState(s);assert.deepEqual(s.prizes.inventory.map(x=>x.name),['Custom gift']);
+});
+test('private bulk edits validate all names and preserve identifiers and category assignments',()=>{
+ const s=m.initial(),p=s.prizes,[a,b]=p.inventory,orig=structuredClone(p.inventory);
+ const rename=changes=>send(s,'prizeRename',{changes});
+ const changes=[{id:a.id,name:'Game A'},{id:b.id,name:'Game B'}];
+ assert.throws(()=>send(s,'prizeRename',{changes},100,'viewer','Rix'));
+ for(const bad of [{id:9999,name:'X'},{id:b.id,name:'  game a '},{id:b.id,name:'  '},{id:b.id,name:p.inventory.at(-1).name},{id:a.id,name:'Other'}])
+  assert.throws(()=>rename([changes[0],bad]));
+ assert.deepEqual(p.inventory,orig);
+ rename(changes);
+ assert.equal(a.name,'Game A');assert.equal(b.name,'Game B');assert(!a.placeholder);
+ assert.equal(a.category,'groups');assert.equal(a.id,orig[0].id);
+ assert(!JSON.stringify(m.publicTournamentState(s)).includes('Game A'));
+ assert.throws(()=>send(s,'prizeAdd',{category:'champion',name:'Other'}));
+ send(s,'prizeToggle',{enabled:true});m.queuePrizes(s,'groups',['Rix']);
+ assert.throws(()=>rename(changes));
+});
+test('16 players can all use the same Catafixia including both fixed rewards in order',()=>{
+ const s=m.initial(),names=m.activePlayers(s),p=s.prizes;
+ send(s,'prizeToggle',{enabled:true});
+ let now=10000,idx=0;
+ function deliver(category,player){
+  const b=p.batches[0],fixed=m.fixedPrize(category);
+  assert.equal(b.category,category);assert.equal(b.players[b.cursor],player);
+  assert(m.prizeReady(s,now));
+  assert.throws(()=>turn(s,fixed?'prizeSpin':'prizeReveal',{},now));
+  if(fixed)assert.throws(()=>turn(s,'prizeReveal',{},now,'viewer',names[0]));
+  turn(s,fixed?'prizeReveal':'prizeSpin',{},now,'viewer',player);
+  if(!fixed){now+=m.PRIZE_SPIN_MS;assert(m.advancePrizeReveal(s,now));}
+  assert.equal(p.inventory.find(x=>x.id===b.draw.original).category,category);
+  turn(s,'prizeCata',{},now,'viewer',player);
+  assert.equal(m.publicPrizeState(s).batches[0].draw.alternative,undefined);
+  now+=m.PRIZE_CATA_MS;assert(m.advancePrizeReveal(s,now));
+  assert.throws(()=>turn(s,'prizeCata',{},now,'viewer',player));
+  const alt=p.inventory.find(x=>x.id===b.draw.alternative);
+  assert.equal(alt.category,'catafixia');
+  assert.equal(p.inventory.filter(x=>x.category==='catafixia').length,16-idx);
+  turn(s,'prizeConfirm',{choice:idx%2?'catafixia':'original'},now,'viewer',player);
+  turn(s,'prizeNext',{},++now,'viewer',player);idx++;
+ }
+ for(const [category,count] of [['groups',4],['survival',4],['salvation',4],['top4',2]]){
+  const batch=names.slice(idx,idx+count);
+  assert(m.queuePrizes(s,category,batch));
+  for(const n of batch)deliver(category,n);
+ }
+ const [winner,second]=names.slice(-2),finalists=[winner,second,...names.slice(12,14)];
+ const t=s.later={phase:'final',history:[],teams:[],finalists,finale:{rounds:[0,1,2,3].map(i=>({id:'top-'+i,order:finalists})),ties:[],picks:[],wins:[],ballots:[],started:false}};
+ for(let i=0;i<3;i++)send(s,'betaFinalPick',{id:'final-chess'},now);
+ send(s,'betaFinalClose',{override:true,ids:['final-chess']},now);
+ for(let i=0;i<3;i++){now=m.transitionUntil(t);send(s,'betaFinalWin',{winner},now);}
+ assert.deepEqual(t.presentation.scenes.map(x=>x.kind),['out']);
+ now=m.transitionUntil(t);deliver('final',second);
+ assert.deepEqual(t.presentation.scenes.map(x=>x.kind),['champion']);
+ assert(!m.prizeReady(s,now));assert.throws(()=>turn(s,'prizeReveal',{},now));
+ now=m.transitionUntil(t);deliver('champion',winner);
+ assert(!m.prizePending(s));assert.equal(p.awards.length,16);
+ assert.equal(new Set(p.awards.map(x=>x.player)).size,16);
+ assert.equal(p.retired.length,32);assert.equal(p.inventory.length,14);
+ assert.equal(p.awards.at(-1).source,'catafixia');
+ assert(!m.queuePrizes(s,'champion',[winner]));
 });
