@@ -19,6 +19,7 @@ function send(s,type,data={},now=100000,role='host'){
 }
 for(const keep of [true,false])test('15 players rescue one of four before privilege, keep team = '+keep,()=>{
  let s=fixture();
+ send(s,'prizeToggle',{enabled:false}); // Exercise the optional direct transition.
  const four=m.teamMembers(s,0),winner=four[keep?0:2],leader=s.captains[3],draft=structuredClone(s.picks);
  assert.equal(m.catalogAllocation(s).rows.find(r=>r.key==='rescue').covered,1);
  send(s,'groupEliminate',{team:0});
@@ -62,7 +63,7 @@ for(const keep of [true,false])test('15 players rescue one of four before privil
 });
 test('manual elimination holds prizes until only the three rescue losers remain',()=>{
  const s=fixture(),[winner,...losers]=m.teamMembers(s,1);
- send(s,'prizeToggle',{enabled:true});
+ assert(s.prizes.enabled);
  send(s,'groupEliminate',{team:1,manual:true});
  assert(!m.prizePending(s));
  send(s,'betaStart');
@@ -96,4 +97,28 @@ test('the default group wheel can draw all eight games and a distinct individual
  send(s,'betaSelectGame',{roulette:true},120000);
  assert(!drawn.has(s.later.pendingRound.gameId));
  assert.equal(s.later.pendingRound.mode,'ffa');
+});
+test('16 players get the group wheel automatically after the ceremony, including after a reload',()=>{
+ const s=fixture(16),players=m.teamMembers(s,0);
+ send(s,'groupEliminate',{team:0});
+ assert(m.prizePending(s));assert(!m.prizeReady(s,100000));
+ send(s,'groupCinemaStart',{},105000);
+ const end=m.groupCeremonyUntil(s);
+ assert(!m.prizeReady(s,end-1));assert(m.prizeReady(s,end));
+ assert.throws(()=>send(s,'betaStart',{},end));
+ const state=structuredClone(s);m.upgradeState(state,end);
+ assert.equal(state.prizes.batches.length,1);
+ const batch=state.prizes.batches[0];assert.deepEqual(batch.players,players);
+ assert.equal(m.publicPrizeState(state).batches[0].slots,8);
+ let now=end;
+ for(let cursor=0;cursor<4;cursor++){
+  const turn={batchId:batch.id,cursor};
+  send(state,'prizeSpin',turn,now);
+  now+=m.PRIZE_SPIN_MS;assert(m.advancePrizeReveal(state,now));
+  send(state,'prizeConfirm',{...turn,choice:'original'},now);
+  send(state,'prizeNext',turn,++now);
+ }
+ assert.deepEqual(state.prizes.awards.map(x=>x.player),players);
+ send(state,'betaStart',{},now);
+ assert.equal(state.later.phase,'privilege');
 });

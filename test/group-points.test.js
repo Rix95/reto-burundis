@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const m=require('../model');
 function fixture(winners=[0,2,0,1,0,1,3,3]){
  const s=m.initial(),players=m.activePlayers(s);
+ s.prizes.enabled=false; // Test standings independently of prize distribution.
  s.started=true;s.captains=players.slice(0,4);
  s.picks=players.slice(4).map((name,i)=>({name,team:i%4}));
  // Let the model generate a real schedule, then put the six fixtures in a known order.

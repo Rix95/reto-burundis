@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),m=require('../model');
 function send(s,type,args={},now=1000,role='host',actor=null){return m.apply(s,{type,rev:s.rev,...args},role,now,()=>0,actor);}
-function enable(s,category,items){if(!s.prizes.enabled)s.prizes.inventory=[];for(const name of items)send(s,'prizeAdd',{category,name});if(!s.prizes.enabled)send(s,'prizeToggle',{enabled:true});}
+function enable(s,category,items){if(s.prizes.inventory.every(x=>x.placeholder))s.prizes.inventory=[];for(const name of items)send(s,'prizeAdd',{category,name});if(!s.prizes.enabled)send(s,'prizeToggle',{enabled:true});}
 function current(s){const b=s.prizes.batches[0];return {batchId:b.id,cursor:b.cursor};}
 function turn(s,type,args={},now=1000,role='host',actor=null){return send(s,type,{...current(s),...args},now,role,actor);}
 test('group ceremony precedes gifts; viewers cannot act for other participants',()=>{
@@ -41,15 +41,15 @@ test('survival elimination pauses next phase and defers its introductory cinemat
  for(let i=0;i<4;i++){turn(s,'prizeSpin',{},now);now+=m.PRIZE_SPIN_MS;m.advancePrizeReveal(s,now);turn(s,'prizeConfirm',{choice:'original'},now);turn(s,'prizeNext',{},++now);}
  assert(!m.prizePending(s));assert.equal(t.presentation.scenes[0].kind,'match');assert.equal(m.transitionStatus(t,now),'running');
 });
-test('feature stays off until configured; no unearned or duplicate awards',()=>{
- const s=m.initial();assert(!m.queuePrizes(s,'groups',['Rix']));assert.throws(()=>send(s,'prizeToggle',{enabled:true},1000,'viewer','Rix'));
+test('host can turn prizes off; no unearned or duplicate awards',()=>{
+ const s=m.initial();send(s,'prizeToggle',{enabled:false});assert(!m.queuePrizes(s,'groups',['Rix']));assert.throws(()=>send(s,'prizeToggle',{enabled:true},1000,'viewer','Rix'));
  enable(s,'groups',['A']);assert(m.queuePrizes(s,'groups',['Rix','Rix']));assert.deepEqual(s.prizes.batches[0].players,['Rix']);assert(!m.queuePrizes(s,'groups',['Rix']));
  assert.throws(()=>send(s,'prizeToggle',{enabled:false}));assert.throws(()=>turn(s,'prizeConfirm',{choice:'original'}));
 });
 
-test('46 private editable placeholders are seeded once, disabled, and existing catalogs are preserved',()=>{
+test('46 private editable placeholders are seeded once, enabled, and existing catalogs are preserved',()=>{
  const s=m.initial(),p=s.prizes;
- assert(!p.enabled);assert.equal(p.inventory.length,46);
+ assert(p.enabled);assert.equal(p.inventory.length,46);
  assert.equal(new Set(p.inventory.map(i=>i.id)).size,46);
  assert.equal(new Set(p.inventory.map(i=>i.name)).size,46);
  assert(p.inventory.every(i=>i.placeholder));
@@ -80,7 +80,7 @@ test('private bulk edits validate all names and preserve identifiers and categor
 });
 test('16 players can all use the same Catafixia including both fixed rewards in order',()=>{
  const s=m.initial(),names=m.activePlayers(s),p=s.prizes;
- send(s,'prizeToggle',{enabled:true});
+ assert(p.enabled);
  let now=10000,idx=0;
  function deliver(category,player){
   const b=p.batches[0],fixed=m.fixedPrize(category);
@@ -121,4 +121,18 @@ test('16 players can all use the same Catafixia including both fixed rewards in 
  assert.equal(p.retired.length,32);assert.equal(p.inventory.length,14);
  assert.equal(p.awards.at(-1).source,'catafixia');
  assert(!m.queuePrizes(s,'champion',[winner]));
+});
+
+test('one-time activation does not replay past eliminations or override later host decisions',()=>{
+ const s=m.initial();
+ delete s.prizes.activationVersion;s.prizes.enabled=false;
+ s.prizes.inventory[0].name='Saved gift';
+ s.later={phase:'assembly',teams:[],history:[],votes:[],assemblyDeadline:999999};
+ const inventory=structuredClone(s.prizes.inventory);
+ assert(m.upgradeState(s,1000));
+ assert(s.prizes.enabled);assert.deepEqual(s.prizes.inventory,inventory);
+ assert(!m.prizePending(s));assert.equal(s.later.phase,'assembly');assert.equal(s.later.assemblyDeadline,999999);
+ send(s,'prizeToggle',{enabled:false});
+ const reload=structuredClone(s);m.upgradeState(reload,1000);assert(!reload.prizes.enabled);
+ send(reload,'reset');assert(reload.prizes.enabled);assert.deepEqual(reload.prizes.inventory,inventory);
 });

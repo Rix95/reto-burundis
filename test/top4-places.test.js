@@ -68,7 +68,7 @@ test('tied second after four games needs a playoff, a tie in that playoff gives 
  play(s,501000,['THT','Rix'],[1,2]);
  assert.deepEqual(table(s).table,['Johnzx','THT','Rix','Exait']);
  assert.deepEqual([...table(s).scores.values()],[16,12,12,4]);
- assert(!table(s).tied);assert.equal(s.later.presentation.scenes.at(-1).kind,'finalIntro');
+ assert(!table(s).tied);assert.equal(s.later.presentation.prizeTail[0].kind,'finalIntro');
  assert.equal(m.drawOptions(s,s.later).length,0);
 });
 test('a four-way tie can narrow to two players, without a playoff for shared third',()=>{
@@ -79,7 +79,7 @@ test('a four-way tie can narrow to two players, without a playoff for shared thi
  play(s,501000,['Rix','Johnzx'],[1,2]);
  assert.deepEqual(table(s).table,['Rix','Johnzx','THT','Exait']);
  assert.deepEqual([...table(s).places.values()],[1,2,3,3]);
- assert(!table(s).tied);assert.equal(s.later.presentation.scenes.at(-1).kind,'finalIntro');
+ assert(!table(s).tied);assert.equal(s.later.presentation.prizeTail[0].kind,'finalIntro');
 });
 test('host panel sends a sorted shared result from the player rows and renders actual places',()=>{
  const dir=path.join(__dirname,'..'),html=fs.readFileSync(path.join(dir,'index.html'),'utf8');
