@@ -91,7 +91,7 @@ test('elimination audio stops before the champion track, including the prize bre
   let now=400000;
   const ctx=vm.createContext({...m,clearTimeout,state:s,serverNow:()=>now,phaseSource:key=>key,audio,
    el:()=>({}),$:()=>audio,held:false,activeFallenClose:false,phase:'bo5',wantsPlayback:true,
-   labels:{champion:'Campeón'},status:{},apply(){},start(){log.push(audio.src);},
+   labels:{champion:'Campeón',prizes:'Premios'},status:{},apply(){},start(){log.push(audio.src);},
    fallenVolume:20,fallenMuted:false,Event:class {},window:{dispatchEvent(){ctx.setPhase();}},
    Audio:class {constructor(src){this.src=src;}play(){log.push(this.src);return Promise.resolve();}pause(){log.push('stop '+this.src);}}
   });
@@ -104,7 +104,7 @@ test('elimination audio stops before the champion track, including the prize bre
   now++;
   if(prizes){
    ctx.rbSceneClose();ctx.setPhase();
-   assert.deepEqual(log,['out','stop out']);
+   assert.deepEqual(log,['out','stop out','prizes']);
    const b=s.prizes.batches[0],data={batchId:b.id,cursor:0};
    assert.deepEqual(b.players,['THT']);
    action(s,'prizeReveal',data,'host',null,now);
@@ -112,6 +112,6 @@ test('elimination audio stops before the champion track, including the prize bre
    action(s,'prizeConfirm',{...data,choice:'original'},'host',null,now);
    action(s,'prizeNext',data,'host',null,now);
   }
-  sync();assert.deepEqual(log,['out','stop out','champion']);
+  sync();assert.deepEqual(log,prizes?['out','stop out','prizes','champion']:['out','stop out','champion']);
  }
 });
