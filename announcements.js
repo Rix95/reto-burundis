@@ -4,7 +4,7 @@ const {captainIdentity,teamIndices,teamLabel,teamCount,topFourRounds,finalTable,
 // Format only public game data. Never forward the action, state, ballots or offers.
 const list=names=>names.join(', ');
 const side=g=>g.members.length===1&&g.members[0]===g.name?g.name:g.name+' ('+list(g.members)+')';
-const stages={salvation:'FFA de Salvación',survival:'Supervivencia',survivalTie:'Muerte súbita',alliances:'Alianzas',top4:'Top 4',odd:'Clasificación individual'};
+const stages={rescue:'FFA de rescate',salvation:'FFA de Salvación',survival:'Supervivencia',survivalTie:'Muerte súbita',alliances:'Alianzas',top4:'Top 4',odd:'Clasificación individual'};
 function drawMessage(t,p){
  const names=p.teams.map(i=>typeof i==='string'?i:p.stage==='alliances'?t.pairs[i].join(' + '):captainIdentity(t.teams[i].captain,i).name);
  const title=p.stage==='top4'&&t.finale?.rounds.length>=topFourRounds(t)?'Desempate del Top 4':stages[p.stage];
@@ -30,6 +30,7 @@ function sceneMessage(t,p,scene,index){
   case 'teams':return '🔥 **Supervivencia** · '+subtitle+'\n'+groups.map(side).join('\n');
   case 'pairs':return t.phase==='alliances'?'🤝 **Alianzas confirmadas**\n'+groups.map(side).join('\n'):null;
   case 'match':
+   if(!t.pendingRound&&t.phase==='rescue')return '🛟 **FFA de rescate** · Una partida por la última plaza\n'+list(t.remaining);
    if(!t.pendingRound&&t.phase==='salvation')return '🛟 **FFA de Salvación** · '+subtitle+'\n'+list(t.remaining);
    if(t.pendingRound?.lineupLocked)return '🎮 **'+title+'** · '+names();
    return null; // The wheel already announced individual games.
@@ -39,6 +40,7 @@ function sceneMessage(t,p,scene,index){
     const score=finalists.map(n=>n+' '+f.wins.filter(x=>x===n).length).join(' — ');
     return '🏆 **BO5 · '+subtitle+'** · Gana '+f.wins.at(-1)+'\n'+score;
    }
+   if(t.history.at(-1)?.stage==='rescue'&&t.phase==='privilege')return '🛟 **'+names()+' vuelve al reto** · '+subtitle+' · 12 clasificados.';
    const stage=t.pendingRound?.winner?'salvation':t.history.at(-1)?.stage;
    return '🏆 **'+stages[stage]+' · '+subtitle+'** · Gana '+names()+(t.pendingRound?.winner?'\n'+t.pendingRound.winner+' elige a quién salvar.':'');
   }
@@ -50,7 +52,8 @@ function sceneMessage(t,p,scene,index){
    return '✅ **'+title+'** · '+names();
   case 'out':{
    // A team ceremony contains an overview and one scene per member.
-   if(p.scenes[index+1]?.kind==='out'||p.bo5)return null;
+   if(p.bo5)return '🥈 **Segundo lugar** · '+names()+' termina su participación.';
+   if(p.scenes[index+1]?.kind==='out')return null;
    const out=new Set(p.scenes.filter(x=>x.kind==='out').flatMap(x=>x.groups.flatMap(g=>g.members)));
    return '👋 **Fin de la participación** · '+list([...out]);
   }

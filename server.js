@@ -151,7 +151,10 @@ function announceAction(before,after,a){
  if(a.type==='pick'){const p=after.picks.at(-1);announcement('**'+(p.automatic?'🎲 PICK AL AZAR ':'PICK ')+after.picks.length+'/'+(activePlayers(after).length-teamIndices(after).length)+'** · '+team(p.team)+' — '+p.name+(p.automatic?' (tiempo agotado)':''));if(draftComplete(after))announcement('🏆 **FASE DE GRUPOS** — Equipos definidos. Comienza la competencia.');}
  if(a.type==='undo')announcement('↩️ Se deshizo el último pick. El draft está en pausa.');
  if(a.type==='reset')announcement('El organizador reinició la competencia.');
- if(a.type==='groupEliminate'){announcement('**EQUIPO ELIMINADO** — '+teamLabel(after,a.team));}
+ if(a.type==='groupEliminate'){
+  const name=teamLabel(after,a.team);
+  announcement(after.groups?.rescue?'🛟 **'+name+'** queda último. Sus cuatro integrantes jugarán un FFA por la última plaza de Supervivencia.':'**EQUIPO ELIMINADO** — '+name);
+ }
  if(a.type==='groupPlayer'){const old=before.groups?.players[a.name],next=after.groups?.players[a.name];if(old&&next&&old.eliminated!==next.eliminated)announcement(next.eliminated?'**ELIMINADO** — '+a.name:'**REACTIVADO** — '+a.name);}
  if(a.type==='groupRound'){const r=after.groups.rounds[a.index??after.groups.rounds.length-1],old=a.index===undefined?null:before.groups.rounds[a.index],p=after.groups.resultPresentation;if(p&&p.id!==before.groups?.resultPresentation?.id)announcement('🏆 **'+(p.day?'RESULTADOS DE JORNADA '+p.day:'RESULTADO')+'** — '+p.rounds.map(x=>x.title+' · '+winner[x.winner]).join(' | '));else if(old&&old.winner!=='pending'&&r.winner==='pending')announcement('Resultado retirado: '+r.title);}
  if(a.type==='removeRound')announcement('Ronda retirada: '+before.groups.rounds[a.index].title);

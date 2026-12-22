@@ -64,7 +64,7 @@ test('administrator override can choose only the community game; fifth is still 
  const {s,games,f}=finalFixture(),ids=[games[5].id];assert.throws(()=>send(s,'betaFinalClose'));
  assert.throws(()=>send(s,'betaFinalClose',{override:true,ids:[games[5].id,games[6].id]}));
  send(s,'betaFinalClose',{override:true,ids,randomId:games[6].id});assert.deepEqual(f.voteResult.ids,ids);assert.equal(f.voteResult.manual,true);assert.equal(f.started,true);
- assert.equal(f.picks[3].owner,'Organizador');assert.equal(f.picks[4].owner,'Sorteo Burundis');assert.equal(f.picks[4].id,games[3].id);
+ assert.equal(f.picks[3].owner,'Organizador');assert.equal(f.picks[4].owner,'Sorteo Burundis');assert.equal(f.picks[4].id,games[0].id);
 });
 test('upgrade reopens only legacy in-progress two-vote polls without guessing preferences',()=>{
  const {s,n,games,f}=finalFixture(),oldVote=f.voteId;
