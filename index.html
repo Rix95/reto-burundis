@@ -3340,8 +3340,23 @@ function rbPrizeWheel(b){
  const labels=Array.from({length:slots},(_,i)=>{const a=(i*step)*Math.PI/180;return '<span style="left:'+(50+33*Math.sin(a))+'%;top:'+(50-33*Math.cos(a))+'%;font-size:clamp(9px,'+(Math.min(4,38/slots))+'vw,16px)">'+(b.draw&&b.draw.stage!=='spinning'&&i===b.draw.index?'✓':'????')+'</span>';}).join('');
  return '<div class="rb-prize-wheel-frame"><i aria-hidden="true"></i><div id="rb-prize-wheel" class="rb-prize-wheel" style="background:conic-gradient(from '+(-step/2)+'deg,'+parts.join(',')+')" role="img" aria-label="Ruleta de regalos sorpresa">'+labels+'<b>✦</b></div></div>';
 }
+let prizeClip=null,prizeClipKey='';
+function prizeSound(b){
+ const stage=b.draw?.stage,name=stage==='revealed'&&b.cataAvailable?'offer':stage==='cataIntro'||stage==='choice'?'go':'';
+ const key=name&&b.id+':'+b.cursor+':'+name;
+ if(key===prizeClipKey)return;
+ prizeClipKey=key;
+ const duck=detail=>window.dispatchEvent(new CustomEvent('burundis-wheel-audio',{detail}));
+ if(prizeClip){prizeClip.pause();prizeClip=null;duck('stop');}
+ if(!name)return;
+ const clip=prizeClip=new Audio('/assets/catafixia-'+name+'.mp3'),music=$('music-audio');
+ clip.muted=!!music?.muted;clip.volume=Math.min(1,(Number($('music-volume')?.value)||0)/50);
+ const done=()=>{if(prizeClip===clip){prizeClip=null;duck('stop');}};
+ clip.onended=done;duck('duck');clip.play().catch(done);
+}
 function renderPrizePhase(el){
  const p=state.prizes,b=p.batches[0],d=b.draw,player=b.players[b.cursor],can=role==='host'||discordUser?.participant===player;
+ prizeSound(b);
  const send=(type,extra={})=>act({type,rev:state.rev,batchId:b.id,cursor:b.cursor,...extra});
  const action=(id,text,disabled=false,secondary=false)=>'<button type="button" id="'+id+'" class="'+(secondary?'rb-prize-alt':'primary')+'" '+(disabled?'disabled':'')+'>'+text+'</button>';
  const awarded=p.awards.filter(x=>b.players.includes(x.player)&&x.category===b.category),drawing=d?.stage==='spinning',intro=d?.stage==='cataIntro';
@@ -3908,6 +3923,7 @@ $('copyroom').onclick=()=>{if(role!=='host'||!keys)return;const base=location.or
   if(e.detail==='start'){wheelDucking=true;apply();fxTone(185,.32,0,'triangle',.8,330);fxTone(330,.32,.15,'triangle',.6,440);}
   if(e.detail==='tick')fxTone(720,.065,0,'triangle',.48,360);
   if(e.detail==='win'){wheelDucking=false;apply();[523.25,659.25,783.99,1046.5].forEach((f,i)=>fxTone(f,.28,i*.105,'triangle',.65));}
+  if(e.detail==='duck'){wheelDucking=true;apply();}
   if(e.detail==='stop'){wheelDucking=false;apply();}
  });
  window.addEventListener('burundis-music-phase',e=>setPhase(e.detail));
