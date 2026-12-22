@@ -1555,10 +1555,10 @@ function prizeApply(s,a,role,actor,now,rng){
  if(a.type==='prizeCata'){
   if(d?.stage!=='revealed')throw Error('La alternativa solo puede consultarse una vez.');
   const pool=prizePool(p,'catafixia',p.inventory.find(x=>x.id===d.original)?.name);if(!pool.length)throw Error('No quedan alternativas de Catafixia.');
-  d.alternative=pool[0].id;d.stage='cataIntro';d.startedAt=now;d.revealAt=now+PRIZE_CATA_MS;return;
+  d.alternative=pool[chooseIndex(rng,pool.length)].id;d.stage='cataIntro';d.startedAt=now;d.revealAt=now+PRIZE_CATA_MS;return;
  }
  if(a.type==='prizeConfirm'){
-  if(!['revealed','choice'].includes(d?.stage)||!['original','catafixia'].includes(a.choice)||a.choice==='catafixia'&&d.stage!=='choice')throw Error('Confirma uno de los regalos revelados.');
+  if(!['revealed','choice'].includes(d?.stage)||!['original','catafixia'].includes(a.choice)||a.choice!==(d.stage==='choice'?'catafixia':'original'))throw Error('Confirma uno de los regalos revelados.');
   const original=p.inventory.find(x=>x.id===d.original),alternative=d.alternative?p.inventory.find(x=>x.id===d.alternative):null;const chosen=a.choice==='catafixia'?alternative:original;if(!chosen)throw Error('Regalo ya entregado.');
   p.awards.push({player:b.players[b.cursor],category:b.category,name:chosen.name,source:chosen.category,at:now,id:chosen.id});
   const exposed=[original,alternative].filter(Boolean),keys=new Set(exposed.map(x=>betaKey(x.name)));

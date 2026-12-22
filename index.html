@@ -2128,10 +2128,10 @@ function prizeApply(s,a,role,actor,now,rng){
  if(a.type==='prizeCata'){
   if(d?.stage!=='revealed')throw Error('La alternativa solo puede consultarse una vez.');
   const pool=prizePool(p,'catafixia',p.inventory.find(x=>x.id===d.original)?.name);if(!pool.length)throw Error('No quedan alternativas de Catafixia.');
-  d.alternative=pool[0].id;d.stage='cataIntro';d.startedAt=now;d.revealAt=now+PRIZE_CATA_MS;return;
+  d.alternative=pool[chooseIndex(rng,pool.length)].id;d.stage='cataIntro';d.startedAt=now;d.revealAt=now+PRIZE_CATA_MS;return;
  }
  if(a.type==='prizeConfirm'){
-  if(!['revealed','choice'].includes(d?.stage)||!['original','catafixia'].includes(a.choice)||a.choice==='catafixia'&&d.stage!=='choice')throw Error('Confirma uno de los regalos revelados.');
+  if(!['revealed','choice'].includes(d?.stage)||!['original','catafixia'].includes(a.choice)||a.choice!==(d.stage==='choice'?'catafixia':'original'))throw Error('Confirma uno de los regalos revelados.');
   const original=p.inventory.find(x=>x.id===d.original),alternative=d.alternative?p.inventory.find(x=>x.id===d.alternative):null;const chosen=a.choice==='catafixia'?alternative:original;if(!chosen)throw Error('Regalo ya entregado.');
   p.awards.push({player:b.players[b.cursor],category:b.category,name:chosen.name,source:chosen.category,at:now,id:chosen.id});
   const exposed=[original,alternative].filter(Boolean),keys=new Set(exposed.map(x=>betaKey(x.name)));
@@ -3349,8 +3349,8 @@ function renderPrizePhase(el){
  const fixed=fixedPrize(b.category);
  if(!d)choices=fixed?action('rb-prize-reveal','Revelar premio fijo',!can||!b.slots):action('rb-prize-spin','Girar ruleta de premios',!can||!b.slots);
  else if(drawing||intro)choices='<p role="status" class="muted">'+(intro?'Revelando Catafixia…':'Revelando regalo…')+'</p>';
- else if(d.stage==='revealed')choices=action('rb-prize-keep','Aceptar mi regalo',!can)+(b.cataAvailable?action('rb-prize-cata','Ver Catafixia',!can,true):'');
- else if(d.stage==='choice')choices=action('rb-prize-keep','Conservar regalo original',!can)+action('rb-prize-exchange','Elegir Catafixia',!can,true);
+ else if(d.stage==='revealed')choices=action('rb-prize-keep','Aceptar mi regalo',!can)+(b.cataAvailable?action('rb-prize-cata','Cambiar por Catafixia (sin regreso)',!can,true):'');
+ else if(d.stage==='choice')choices=action('rb-prize-exchange','Recibir premio de Catafixia',!can);
  else if(d.stage==='confirmed')choices=action('rb-prize-next',b.category==='final'?'Continuar a la coronación':b.cursor===b.players.length-1?'Finalizar entrega':'Siguiente jugador',!can);
  const cataBlock=intro||d?.stage==='choice'?'<article class="rb-prize-cata"><img src="/assets/catafixia.webp" alt="Catafixia"><div><small>Catafixia compartida</small><strong>'+esc(d?.alternative||'Revelando alternativa…')+'</strong></div></article>':'';
  const reward=d&&!drawing?'<article class="rb-prize-reward" aria-live="polite"><small>'+(d.stage==='confirmed'?'Regalo confirmado':'Premio revelado')+'</small><strong>'+esc(d.confirmedName||d.original||'')+'</strong></article>':'';

@@ -28,7 +28,7 @@ test('Catafixia is shared and both revealed gifts are permanently retired at con
  m.advancePrizeReveal(s,8300);assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift');
  turn(s,'prizeConfirm',{choice:'catafixia'},8300);assert(!s.prizes.inventory.some(x=>x.name==='Group gift'));assert(s.prizes.retired.some(x=>x.name==='Group gift'&&!x.awarded));assert(!s.prizes.inventory.some(x=>x.name==='Shared gift'));turn(s,'prizeNext',{},8301);
  turn(s,'prizeSpin',{},9000);m.advancePrizeReveal(s,14500);turn(s,'prizeCata',{},14500);m.advancePrizeReveal(s,16300);
- assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift 2');turn(s,'prizeConfirm',{choice:'original'},16300);assert(!s.prizes.inventory.some(x=>x.name==='Shared gift 2'));assert(s.prizes.retired.some(x=>x.name==='Shared gift 2'&&!x.awarded));
+ assert.equal(m.publicTournamentState(s).prizes.batches[0].draw.alternative,'Shared gift 2');assert.throws(()=>turn(s,'prizeConfirm',{choice:'original'},16300));turn(s,'prizeConfirm',{choice:'catafixia'},16300);assert(!s.prizes.inventory.some(x=>x.name==='Shared gift 2'));assert(s.prizes.retired.some(x=>x.name==='Shared gift 2'&&x.awarded));
  turn(s,'prizeNext',{},16301);assert(!m.prizePending(s));assert(!m.queuePrizes(s,'groups',['Rix']));
  assert.throws(()=>send(s,'prizeAdd',{category:'catafixia',name:'GROUP GIFT'}),/reveló/);assert.equal(m.publicTournamentState(s).prizes.retired,undefined);
 });
@@ -98,7 +98,7 @@ test('16 players can all use the same Catafixia including both fixed rewards in 
   const alt=p.inventory.find(x=>x.id===b.draw.alternative);
   assert.equal(alt.category,'catafixia');
   assert.equal(p.inventory.filter(x=>x.category==='catafixia').length,16-idx);
-  turn(s,'prizeConfirm',{choice:idx%2?'catafixia':'original'},now,'viewer',player);
+  turn(s,'prizeConfirm',{choice:'catafixia'},now,'viewer',player);
   turn(s,'prizeNext',{},++now,'viewer',player);idx++;
  }
  for(const [category,count] of [['groups',4],['survival',4],['salvation',4],['top4',2]]){
