@@ -123,7 +123,7 @@ test('CS2 alone covers a two-player playoff and settles the second finalist',()=
  assert.deepEqual(p.teams,[left,right]);
  action(s,'betaFinalRank',p.revealAt+1,{id:p.gameId,order:[right,left]});
  assert.deepEqual(t.finale.ties[0].order,[right,left]);
- assert.deepEqual(t.presentation.scenes.at(-1).groups.map(g=>g.members[0]),[first,right]);
+ assert.deepEqual(t.presentation.prizeTail[0].groups.map(g=>g.members[0]),[first,right]);
  assert.deepEqual(ids(s),[]);
  assert.equal(m.finalGames(s,t.finale,true).length,6);
 });

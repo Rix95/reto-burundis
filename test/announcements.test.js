@@ -3,6 +3,7 @@ const m=require('../model'),{createFeed}=require('../announcements');
 const rng=()=>0;
 function room(later){
  const s=m.initial(),messages=[],feed=createFeed(x=>messages.push(x));
+ s.prizes.enabled=false; // Baseline announcement tests run without a prize break.
  if(later)s.later={history:[],teams:[],...later};
  function action(type,now,data={},actor=null){
   const before=structuredClone(s);
