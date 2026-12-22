@@ -1001,7 +1001,24 @@ function finalState(t){
  return t.finale||{roundTarget:TOP_FOUR_ROUNDS,rounds:[],ties:[],picks:[],ballots:[],wins:[],started:false};
 }
 function advanceFinalAutostart(s,now=Date.now(),rng){if(prizePending(s))return false;const t=s.later,f=t?.finale;if(t?.phase!=='final'||!f||f.picks.length!==5||f.champion||f.started||transitionStatus(t,now))return false;const before=betaPresentationBefore(t);applyFinal(s,{type:'betaFinalStart'},true,null,rng,now);betaPresentation(s,{type:'betaFinalStart'},before,now);s.rev++;return true;}
-function publicTournamentState(s,host=false){const f=s.later?.finale,p=publicPrizeState(s,host);return {...s,...(p?{prizes:p}:{}),...(f?{later:{...s.later,finale:{...f,ballots:[]}}}:{})};}
+const PODIUM_LIMIT=100;
+function savePodiumLabels(s,a,role){
+ if(role!=='host')throw Error('Solo la organización puede editar el podio.');
+ if(a.rev!==s.rev)throw Error('El torneo cambió. Revisa el podio antes de guardar.');
+ const fields=[a.first,a.second];
+ if(fields.some(v=>typeof v!=='string'||v.length>PODIUM_LIMIT||/[\u0000-\u001F\u007F]/.test(v)))throw Error('Usa nombres de hasta 100 caracteres.');
+ const [first,second]=fields.map(v=>v.trim());
+ s.podiumLabels={first,second};
+ s.rev++;
+ return s;
+}
+function recordPodiumLabels(s,id){
+ if(!s.podiumLabels)return;
+ s.podiumEditions={...s.podiumEditions,[id]:{...s.podiumLabels}};
+}
+function publicTournamentState(s,host=false){
+ if(!host){s={...s};delete s.podiumLabels;delete s.podiumEditions;}
+ const f=s.later?.finale,p=publicPrizeState(s,host);return {...s,...(p?{prizes:p}:{}),...(f?{later:{...s.later,finale:{...f,ballots:[]}}}:{})};}
 // Earlier results only stored an ordered list. Their positions remain 1, 2, 3, 4.
 function topFourPlace(result,i){return result.places?.[i]??i+1;}
 function topFourPoints(result,i){return 5-topFourPlace(result,i);}
@@ -1125,7 +1142,7 @@ function applyFinal(s,a,host,actor,rng,now){
   requireRule(host&&!f.champion,'Serie cerrada o acceso inválido.');
   if(!f.started){requireRule(a.type==='betaFinalStart','Inicia la partida.');f.started=true;}
   else{requireRule(a.type==='betaFinalWin'&&table.slice(0,2).includes(a.winner),'Ganador inválido.');
-   f.wins.push(a.winner);f.started=true;if(f.wins.filter(n=>n===a.winner).length===3){f.started=false;f.champion=a.winner;const runnerUp=table.slice(0,2).find(n=>n!==a.winner);s.champions=[...(s.champions||[]),{id:s.rev+1,at:now,champion:a.winner,runnerUp,score:[3,f.wins.filter(n=>n===runnerUp).length],games:f.picks.slice(0,f.wins.length).map((g,i)=>({name:g.name,winner:f.wins[i]}))}];}}
+   f.wins.push(a.winner);f.started=true;if(f.wins.filter(n=>n===a.winner).length===3){f.started=false;f.champion=a.winner;const runnerUp=table.slice(0,2).find(n=>n!==a.winner);recordPodiumLabels(s,s.rev+1);s.champions=[...(s.champions||[]),{id:s.rev+1,at:now,champion:a.winner,runnerUp,score:[3,f.wins.filter(n=>n===runnerUp).length],games:f.picks.slice(0,f.wins.length).map((g,i)=>({name:g.name,winner:f.wins[i]}))}];}}
  }
  t.finale=f;
 }
@@ -1582,6 +1599,7 @@ function prizeApply(s,a,role,actor,now,rng){
 
 function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
  if(!a||typeof a.type!=='string')throw Error('Acción inválida.');
+ if(a.type==='savePodiumLabels')return savePodiumLabels(s,a,role);
  if(a.type.startsWith('prize')){prizeApply(s,a,role,actor,now,randomIndex);s.rev++;return s;}
  if(prizePending(s)&&(/^(beta|group)/.test(a.type)||a.type==='removeRound')&&!['groupCinemaStart','groupCinemaSkip','betaCinemaStart','betaCinemaSkip','betaCinemaContinue'].includes(a.type))throw Error('Completa la fase de premios antes de continuar.');
  if(['catalogRemove','catalogSave','catalogReserve','catalogAdd'].includes(a.type)&&s.later?.phase==='final'&&s.later.finale?.picks.length===3&&finalGames(s,s.later.finale,true).length>0)throw Error('El catálogo está bloqueado hasta cerrar la votación de la Gran Final.');
