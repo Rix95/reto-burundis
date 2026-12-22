@@ -234,7 +234,7 @@ http.createServer(async(req,res)=>{try{
   const currentRole=requestRole(req);
   if(currentRole!==who)return send(res,403,{error:'Credencial revocada.'});
   const user=identity(req),actor=a.type==='betaFinalVote'?communityActor(user):participantName(user);
-  const participantAction=['betaChooseSave','betaLastSave','betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick','betaPairOffer','betaPairRespond','betaPairCancel','betaLaterLineup','betaSelectGame','prizeSpin','prizeCata','prizeConfirm','prizeNext'].includes(a.type)&&!!actor;
+  const participantAction=['betaChooseSave','betaLastSave','betaVote','betaPrivilege','betaPick','betaFinalVote','betaFinalPick','betaPairOffer','betaPairRespond','betaPairCancel','betaLaterLineup','betaSelectGame','prizeSpin','prizeReveal','prizeCata','prizeConfirm','prizeNext'].includes(a.type)&&!!actor;
   if(who==='viewer'&&!participantAction)return send(res,403,{error:'Acceso de solo lectura.'});
   if(who!=='host'&&!['pick','groupLineup','groupRoulette','betaSelectGame'].includes(a.type)&&!participantAction)return send(res,403,{error:'Solo el organizador puede hacer esto.'});
   if(a.type==='pick'&&who!=='host'&&String(current(record.state))!==who)return send(res,403,{error:'No es tu turno.'});

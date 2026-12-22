@@ -463,7 +463,7 @@ function finishGroupExit(s,team,names,now){
 }
 function recordElimination(s,names,now){queuePrizes(s,'groups',names);const prev=s.groups.ceremony,queued=prev?.pending?prev.names:[];s.groups.ceremony={id:s.rev+1,at:now,pending:true,names:[...new Set([...queued,...names])]};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:4,survivalFourVersion:1,drawnGames:[],gameRules:{}};}
+function initial(){return {prizes:defaultPrizes(),players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:4,survivalFourVersion:1,drawnGames:[],gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -704,6 +704,8 @@ function upgradeState(s,now=Date.now()){
   for(const r of [...(f?.rounds||[]),...(f?.ties||[]),...(f?.picks||[])])recordGameDraw(s,r);
   changed=true;
  }
+ // Seed only unconfigured tournaments. An edited or emptied inventory stays as saved.
+ if(!s.prizes){s.prizes=defaultPrizes();changed=true;}
  if(s.prizes&&!Array.isArray(s.prizes.retired)){
   const p=s.prizes;p.retired=[];
   for(const b of p.batches||[]){const d=b.draw;if(d?.stage==='confirmed'){
@@ -1469,9 +1471,22 @@ function betaPresentation(s,a,before,now){
 }
 function betaPresentationFrame(p,now){if(!p||!Number.isFinite(p.at)||!Array.isArray(p.scenes)||now<p.at)return null;let start=p.at;for(let i=0;i<p.scenes.length;i++){const scene=p.scenes[i],end=start+scene.ms;if(now<end)return {scene,index:i,start,end,key:p.id+':'+p.at+':'+i};start=end;}return null;}
 
-const PRIZE_CATEGORIES={groups:'Grupos',survival:'Supervivencia',salvation:'FFA de Salvación',odd:'Muerte súbita',alliances:'Alianzas',top4:'Top 4',final:'Gran Final',catafixia:'Catafixia · compartida'};
+const PRIZE_CATEGORIES={groups:'Grupos',survival:'Supervivencia',salvation:'FFA de Salvación',odd:'Muerte súbita',alliances:'Alianzas',top4:'Top 4',final:'2.º lugar · Premio fijo',champion:'1.er lugar · Premio fijo',catafixia:'Catafixia · compartida'};
 const PRIZE_SPIN_MS=5500,PRIZE_CATA_MS=1800;
-function prizeData(s){return s.prizes||(s.prizes={enabled:false,inventory:[],batches:[],awards:[],retired:[],nextId:1});}
+const PRIZE_TEMPLATE={groups:8,survival:8,salvation:8,top4:4,final:1,champion:1,catafixia:16};
+function fixedPrize(category){return category==='final'||category==='champion';}
+function defaultPrizes(){
+ const p={enabled:false,inventory:[],batches:[],awards:[],retired:[],nextId:1};
+ for(const [category,count] of Object.entries(PRIZE_TEMPLATE)){
+  const label={champion:'Campeón',final:'Subcampeón',catafixia:'Catafixia',salvation:'Salvación'}[category]||PRIZE_CATEGORIES[category];
+  for(let i=1;i<=count;i++){
+   const name=label+(count>1?' · '+String(i).padStart(2,'0'):' · Demo');
+   p.inventory.push({id:p.nextId++,category,name,placeholder:true});
+  }
+ }
+ return p;
+}
+function prizeData(s){return s.prizes||(s.prizes=defaultPrizes());}
 function prizePending(s){return !!s.prizes?.batches?.length;}
 function prizeReady(s,now=Date.now()){
  if(!prizePending(s))return false;
@@ -1499,11 +1514,40 @@ function publicPrizeState(s,host=false){
 function prizeApply(s,a,role,actor,now,rng){
  if(a.rev!==s.rev)throw Error('La fase de premios cambió. Revisa el estado.');
  const p=prizeData(s),host=role==='host',b=p.batches[0],d=b?.draw;
+ if(a.type==='prizeRename'){
+  if(!host||prizePending(s)||!Array.isArray(a.changes)||!a.changes.length||a.changes.length>p.inventory.length)throw Error('No se pueden editar premios en este momento.');
+  const edits=new Map();
+  for(const change of a.changes){
+   const name=typeof change?.name==='string'?change.name.trim():'';
+   if(!name||name.length>120||edits.has(change.id)||!p.inventory.some(x=>x.id===change.id))throw Error('Verifica los nombres de los premios.');
+   edits.set(change.id,name);
+  }
+  // Validate the complete result before applying any change, including name swaps.
+  const used=new Set([...(p.retired||[]),...p.awards].map(x=>betaKey(x.name)));
+  for(const item of p.inventory){
+   const key=betaKey(edits.get(item.id)??item.name);
+   if(used.has(key))throw Error('Hay un nombre repetido o un premio que ya se reveló.');
+   used.add(key);
+  }
+  for(const item of p.inventory)if(edits.has(item.id)&&item.name!==edits.get(item.id)){
+   item.name=edits.get(item.id);delete item.placeholder;
+  }
+  return;
+ }
  if(a.type==='prizeToggle'){if(!host||prizePending(s)||typeof a.enabled!=='boolean')throw Error('Configuración no disponible durante una entrega.');p.enabled=a.enabled;return;}
- if(a.type==='prizeAdd'){if(!host||!Object.hasOwn(PRIZE_CATEGORIES,a.category)||typeof a.name!=='string'||!a.name.trim()||a.name.trim().length>120||p.inventory.length>=500||['spinning','cataIntro','choice','revealed'].includes(d?.stage))throw Error('Regalo inválido o entrega en curso.');if([...p.inventory,...(p.retired||[]),...p.awards].some(x=>betaKey(x.name)===betaKey(a.name)))throw Error('Este regalo ya existe o ya se reveló en el torneo.');p.inventory.push({id:p.nextId++,category:a.category,name:a.name.trim()});return;}
+ if(a.type==='prizeAdd'){
+  if(host&&fixedPrize(a.category)&&p.inventory.some(x=>x.category===a.category))throw Error('Ya existe un premio fijo para ese lugar. Edita su nombre.');
+  if(!host||!Object.hasOwn(PRIZE_CATEGORIES,a.category)||typeof a.name!=='string'||!a.name.trim()||a.name.trim().length>120||p.inventory.length>=500||['spinning','cataIntro','choice','revealed'].includes(d?.stage))throw Error('Regalo inválido o entrega en curso.');if([...p.inventory,...(p.retired||[]),...p.awards].some(x=>betaKey(x.name)===betaKey(a.name)))throw Error('Este regalo ya existe o ya se reveló en el torneo.');p.inventory.push({id:p.nextId++,category:a.category,name:a.name.trim()});return;}
  if(a.type==='prizeRemove'){if(!host||prizePending(s)||!p.inventory.some(x=>x.id===a.id))throw Error('Regalo no disponible.');p.inventory=p.inventory.filter(x=>x.id!==a.id);return;}
  if(!b||!prizeReady(s,now)||a.batchId!==b.id||a.cursor!==b.cursor||(!host&&actor!==b.players[b.cursor]))throw Error('No es tu turno de premios.');
+ if(a.type==='prizeReveal'){
+  if(d||!fixedPrize(b.category))throw Error('Premio fijo no disponible.');
+  const item=prizePool(p,b.category)[0];
+  if(!item)throw Error('El organizador debe agregar el premio fijo.');
+  b.draw={stage:'revealed',original:item.id,index:0,slots:1,startedAt:now,revealAt:now};return;
+ }
  if(a.type==='prizeSpin'){
+  if(fixedPrize(b.category))throw Error('Este premio es fijo. Usa Revelar premio.');
   if(d)throw Error('Ya se reveló un regalo para este turno.');
   const pool=prizePool(p,b.category);if(!pool.length)throw Error('El organizador debe agregar regalos a esta categoría.');
   const index=chooseIndex(rng,pool.length);b.draw={stage:'spinning',original:pool[index].id,index,slots:pool.length,startedAt:now,revealAt:now+PRIZE_SPIN_MS};return;
@@ -1529,6 +1573,8 @@ function prizeApply(s,a,role,actor,now,rng){
    const t=s.later,tail=t.presentation.prizeTail;
    if(tail?.length)t.presentation={id:s.rev+1,at:now,scenes:tail,transition:true,manual:false,fromPhase:t.presentation.fromPhase,...(t.presentation.bo5?{bo5:true}:{})};
    else if(transitionStatus(t,now)==='ready')t.presentation={...t.presentation,released:true};
+   // The champion gets a separate turn. prizeReady waits for the coronation.
+   if(b.category==='final'&&t.finale?.champion)queuePrizes(s,'champion',[t.finale.champion]);
   }return;
  }
  throw Error('Acción de premios inválida.');
@@ -1734,4 +1780,4 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
  }
  s.rev++;return s;
 }
-if(typeof module!=='undefined')module.exports={hardGameCap,maximalSurvivalFormats,survivalRoundAdjustment,survivalOverrideOptions,PRIZE_CATEGORIES,PRIZE_SPIN_MS,PRIZE_CATA_MS,queuePrizes,prizePending,prizeReady,advancePrizeReveal,publicPrizeState,TOP_FOUR_ROUNDS,topFourRounds,finalTable,topFourPlace,topFourPoints,currentDay,canSpinGroup,canSpinLater,canOpenGroupRound,groupLives,balancedGroups,betaPresentationFrame,transitionUntil,transitionStatus,groupCeremonyBlocked,groupCeremonyUntil,groupResultUntil,ROUND_VICTORY_MS,expireAssembly,ASSEMBLY_MS,advanceDraft2,DRAFT2_PICK_MS,advanceLaterLineups,laterLineupOpen,laterTeamRoster,canChooseLaterLineup,publicTournamentState,finalGames,finalTitleKey,advanceFinalAutostart,advancePairNegotiation,ALLIANCE_NEGOTIATION_MS,pairNegotiationFree,pairNegotiationOpen,drawOptions,planTournament,reserveRequirements,reserveFits,CATALOG_PHASES,catalogGames,catalogUsed,catalogPhase,catalogMode,catalogAllocation,catalogProtected,groupSizes,pubgSquadCaps,groupSquadCaps,groupLineupCap,flexibleGroupSquads,groupResizeOptions,inferredGameMax,perTeamGameCap,groupMode,BETA_GAMES,betaRoundSpec,betaGamePool,BETA_PHASES,needsGroupRescue,betaCanStart,betaMatch,betaTurn,SEED_CELEBRATION_MS,seedingCelebrating,seedingWinners,seedingComplete,seedingEligible,LINEUP_MS,LINEUP_REPLY_MS,lineupOpen,lineupPending,lineupBusy,expireLineups,activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
+if(typeof module!=='undefined')module.exports={PRIZE_TEMPLATE,fixedPrize,hardGameCap,maximalSurvivalFormats,survivalRoundAdjustment,survivalOverrideOptions,PRIZE_CATEGORIES,PRIZE_SPIN_MS,PRIZE_CATA_MS,queuePrizes,prizePending,prizeReady,advancePrizeReveal,publicPrizeState,TOP_FOUR_ROUNDS,topFourRounds,finalTable,topFourPlace,topFourPoints,currentDay,canSpinGroup,canSpinLater,canOpenGroupRound,groupLives,balancedGroups,betaPresentationFrame,transitionUntil,transitionStatus,groupCeremonyBlocked,groupCeremonyUntil,groupResultUntil,ROUND_VICTORY_MS,expireAssembly,ASSEMBLY_MS,advanceDraft2,DRAFT2_PICK_MS,advanceLaterLineups,laterLineupOpen,laterTeamRoster,canChooseLaterLineup,publicTournamentState,finalGames,finalTitleKey,advanceFinalAutostart,advancePairNegotiation,ALLIANCE_NEGOTIATION_MS,pairNegotiationFree,pairNegotiationOpen,drawOptions,planTournament,reserveRequirements,reserveFits,CATALOG_PHASES,catalogGames,catalogUsed,catalogPhase,catalogMode,catalogAllocation,catalogProtected,groupSizes,pubgSquadCaps,groupSquadCaps,groupLineupCap,flexibleGroupSquads,groupResizeOptions,inferredGameMax,perTeamGameCap,groupMode,BETA_GAMES,betaRoundSpec,betaGamePool,BETA_PHASES,needsGroupRescue,betaCanStart,betaMatch,betaTurn,SEED_CELEBRATION_MS,seedingCelebrating,seedingWinners,seedingComplete,seedingEligible,LINEUP_MS,LINEUP_REPLY_MS,lineupOpen,lineupPending,lineupBusy,expireLineups,activePlayers,maxGameSize,roundRules,activeTeams,matchTeams,standings,initial,current,available,teamCount,teamIndices,teamId,teamCapacity,maxRoundSize,suggestedSize,roundFormat,teamLabel,teamIdentity,captainIdentity,TEAM_IDENTITIES,teamMembers,teamStats,controllerStats,appearances,GAME_CATALOG,gameById,gameRule,gameUsed,gameAvailable,roulettePool,ROULETTE_MS,rouletteActive,apply,expirePick,clockInfo,draftComplete,upgradeState};
