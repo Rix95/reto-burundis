@@ -20,16 +20,16 @@ test('two finalist picks, one runner-up pick, one community winner and one fair 
  const vote=(id,actor)=>action(s,'betaFinalVote',{ids:[id],voteId:f.voteId},'viewer',actor);
  vote('final-smash-melee','Joker');vote('final-smash-melee','Sailant');vote('final-mortal-kombat','community-one');
  const sizes=[];apply(s,{type:'betaFinalClose',rev:s.rev},'host',100000,max=>{sizes.push(max);return max-1;});
- assert.deepEqual(sizes,[6]);assert.equal(f.picks.length,5);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);assert.deepEqual(f.picks.map(p=>p.owner),['Rix','Rix','THT','Comunidad','Sorteo Burundis']);
+ assert.deepEqual(sizes,[2]);assert.equal(f.picks.length,5);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);assert.deepEqual(f.picks.map(p=>p.owner),['Rix','Rix','THT','Comunidad','Sorteo Burundis']);
  assert.deepEqual(f.voteResult.ids,['final-smash-melee']);assert.equal(f.voteResult.randomId,'final-mortal-kombat');
  assert(!f.picks.some(g=>g.id==='final-chinese-checkers'));assert.deepEqual(s.later.presentation.scenes.map(x=>x.kind),['qualify','finalRandom','finalClash']);
 });
-test('ties for the community game use RNG and the final draw includes already chosen games',()=>{
+test('ties for the community game use RNG and the final draw excludes chosen games',()=>{
  const s=setup(),games=catalogGames(s).filter(g=>g.phases.includes('final')),f=s.later.finale;
  for(let i=0;i<3;i++)action(s,'betaFinalPick',{id:games[i].id});
  for(let i=3;i<5;i++)action(s,'betaFinalVote',{ids:[games[i].id],voteId:f.voteId},'viewer','community-'+i);
  const calls=[];apply(s,{type:'betaFinalClose',rev:s.rev},'host',100000,max=>{calls.push(max);return max-1;});
- assert.deepEqual(calls,[2,6]);assert.equal(f.picks[3].id,games[4].id);assert.equal(f.picks[4].id,games[5].id);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);
+ assert.deepEqual(calls,[2,2]);assert.equal(f.picks[3].id,games[4].id);assert.equal(f.picks[4].id,games[5].id);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);
 });
 test('legacy Smash aliases and Mortal Kombat preserve their custom IDs without adding duplicate titles',()=>{const s=initial();s.customCatalog=[{id:'old-smash',name:'Smash Bros Melee',phases:['groups'],size:2,duel:[2],ffa:4},{id:'old-mk',name:'Mortal Kombat',phases:['survival'],size:2,duel:[2],ffa:4}];const games=catalogGames(s);assert.equal(games.filter(g=>g.phases.includes('final')).length,6);for(const id of ['old-smash','old-mk']){const g=games.find(g=>g.id===id);assert.deepEqual(g.phases,['final']);assert.deepEqual(g.duel,[1]);assert.equal(g.ffa,0);}assert(!games.some(g=>['final-smash-melee','final-mortal-kombat'].includes(g.id)));});
 
@@ -50,23 +50,37 @@ test('legacy aliases do not give a title extra chances in the BO5',()=>{
  const mk=available().find(g=>finalTitleKey(g.name)==='mortal kombat');
  action(s,'betaFinalVote',{ids:[mk.id],voteId:f.voteId},'viewer','Joker');
  const sizes=[];apply(s,{type:'betaFinalClose',rev:s.rev},'host',100000,n=>{sizes.push(n);return n-1;});
- assert.deepEqual(sizes,[6]);assert.equal(f.picks[4].id,available().at(-1).id);assert.equal(available().length,6);
+ assert.deepEqual(sizes,[2]);assert.equal(new Set(f.picks.map(p=>p.id)).size,5);assert.equal(available().length,1);
 });
-test('all five slots can repeat a single previously drawn title, even across reloads',()=>{
- const s=setup(),{finalGames,upgradeState}=require('../model'),f=s.later.finale,id='final-chess';
- s.removedGames=catalogGames(s).filter(g=>g.phases.includes('final')&&g.id!==id).map(g=>g.id);
- s.drawnGames=[{id,name:'Ajedrez'}];
- assert.deepEqual(finalGames(s,f,true).map(g=>g.id),[id]);
- for(const actor of ['Rix','Rix','THT'])action(s,'betaFinalPick',{id},'viewer',actor);
- const voteId=f.voteId;
- action(s,'betaFinalVote',{ids:[id],voteId},'viewer','Joker');
+test('CS2 can return from a previous phase but cannot repeat within a BO5',()=>{
+ const {finalGames,upgradeState}=require('../model'),s=setup(),f=s.later.finale;
+ s.catalogRules={cs2:{phases:['top4','final'],duel:[1]}};
+ s.drawnGames=[{id:'cs2',name:'Counter-Strike 2'}];
+ s.customCatalog=[{id:'cs-copy',name:'CS2',phases:['final'],duel:[1],ffa:0}];
+ action(s,'betaFinalPick',{id:'cs2'});
+ assert.throws(()=>action(s,'betaFinalPick',{id:'cs2'}));
+ assert(!finalGames(s,f,true).some(g=>g.id==='cs-copy'));
+ action(s,'betaFinalPick',{id:'final-chess'});
+ action(s,'betaFinalPick',{id:'final-backgammon'});
  upgradeState(s);
- assert.equal(f.voteId,voteId);assert.equal(f.ballots.length,1);
- action(s,'betaFinalClose');
- assert.deepEqual(f.picks.map(g=>g.id),Array(5).fill(id));
- for(let i=1;i<=3;i++)action(s,'betaFinalWin',{winner:'THT'},'host',null,100000+i*100000);
- assert.equal(f.champion,'THT');assert.deepEqual(s.champions[0].score,[3,0]);
- const prior=JSON.stringify(f);upgradeState(s);assert.equal(JSON.stringify(s.later.finale),prior);
+ assert.throws(()=>action(s,'betaFinalVote',{ids:['cs2'],voteId:f.voteId},'viewer','Joker'));
+ assert.throws(()=>action(s,'betaFinalClose',{override:true,ids:['cs2']}));
+ const fourth=finalGames(s,f,true)[0].id;
+ action(s,'betaFinalClose',{override:true,ids:[fourth]});
+ assert.equal(f.picks[3].id,fourth);
+ assert.equal(new Set(f.picks.map(g=>g.id)).size,5);
+});
+test('a short catalog blocks picks until five different games are available',()=>{
+ const s=setup();s.removedGames=['final-chess','final-backgammon'];
+ assert.throws(()=>action(s,'betaFinalPick',{id:'final-smash-melee'}),/cinco/);
+ s.removedGames.pop();pick(s);
+ assert.equal(new Set(s.later.finale.picks.map(g=>g.id)).size,5);
+});
+test('legacy duplicate picks are reopened before voting',()=>{
+ const s=setup(),f=s.later.finale;
+ f.picks=Array(3).fill({id:'final-chess',name:'Ajedrez'});
+ require('../model').upgradeState(s);
+ assert.equal(f.picks.length,1);
 });
 test('a BO5 still requires an enabled duel and duplicate catalog entries remain invalid',()=>{
  const s=setup();
