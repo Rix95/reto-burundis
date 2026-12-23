@@ -358,7 +358,7 @@ function planTournament(source,opts={}){
  rounds.sort((a,b)=>a.teams.length-b.teams.length);
  const remaining=Object.values(left).reduce((a,b)=>a+b,0);
  const finalPool=finalGames(s,{picks:[]},true).length;
- if(!finalPool)warnings.push('Gran Final · Habilita un juego 1 vs 1. Se permiten repeticiones.');
+ if(finalPool<5)warnings.push('Gran Final · Habilita cinco juegos 1 vs 1 distintos.');
  return {live,n,limit,limits,members,total,remaining,left,rounds,reserves,routes,warnings,capacity,needed:slots.length,planned:rounds.length+reserves.length};
 }
 function catalogSave(s,a){
@@ -780,7 +780,9 @@ function upgradeState(s,now=Date.now()){
  const t=s.later;
  if(t?.finale&&!t.finale.roundTarget){t.finale.roundTarget=t.finale.rounds?.length===3?3:TOP_FOUR_ROUNDS;changed=true;}
  if(t?.phase==='assembly'&&!Number.isFinite(t.assemblyDeadline)){t.assemblyDeadline=now+ASSEMBLY_MS;changed=true;}
- if(t?.phase==='final'&&t.finale?.picks.length===3){const f=t.finale;if(f.voteFormat!=='single-random-v1'){if(f.ballots?.length)f.voteReset=true;f.ballots=[];f.voteFormat='single-random-v1';f.voteId=s.rev+1;changed=true;}else if(!Number.isSafeInteger(f.voteId)){f.voteId=s.rev+1;changed=true;}}
+ if(t?.phase==='final'&&t.finale?.picks.length===3){const f=t.finale;
+  const eligible=new Set(finalGames(s,f,true).map(g=>g.id));
+  if(f.voteFormat!=='single-random-v1'||f.ballots?.some(b=>!eligible.has(b.ids[0]))){if(f.ballots?.length)f.voteReset=true;f.ballots=[];f.voteFormat='single-random-v1';f.voteId=s.rev+1;changed=true;}else if(!Number.isSafeInteger(f.voteId)){f.voteId=s.rev+1;changed=true;}}
  if(t?.phase==='final'&&t.presentation?.manual&&(t.presentation.bo5||t.presentation.scenes?.some(x=>['finalIntro','finalClash','finalPoint','finalShowdown','champion'].includes(x.kind)))){if(!Number.isFinite(t.presentation.at))t.presentation.at=now;t.presentation.manual=false;changed=true;}
  if(t&&!t.short&&activePlayers(s).length>10&&['odd','pairs'].includes(t.phase)&&!t.pendingRound&&!t.pairs?.length&&t.remaining?.length>=6&&t.remaining.length<=8&&new Set(t.remaining).size===t.remaining.length&&t.history.some(r=>r.stage==='survival')&&!t.history.some(r=>['alliances','salvation','odd'].includes(r.stage))){
   startIndividualSalvation(t,t.remaining);changed=true;
@@ -1059,7 +1061,7 @@ function finalTable(t,f){
 // Compare titles as well as IDs: old/custom entries can name the same game differently.
 function finalTitleKey(name){
  const key=finalExclusiveKey(betaKey(name).normalize('NFKD').replace(/\p{M}/gu,'').replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim());
- const aliases=new Map([['chess','ajedrez'],['english checkers','damas inglesas'],['english draughts','damas inglesas'],['checkers','damas inglesas'],['chinese checkers','damas chinas'],['super smash brothers melee','super smash bros. melee']]);return aliases.get(key)||key;
+ const aliases=new Map([['cs2','counter strike 2'],['chess','ajedrez'],['english checkers','damas inglesas'],['english draughts','damas inglesas'],['checkers','damas inglesas'],['chinese checkers','damas chinas'],['super smash brothers melee','super smash bros. melee']]);return aliases.get(key)||key;
 }
 // A Top 4 playoff uses one player on each side, independently of the
 // team sizes configured for earlier phases. Never borrow BO5-only titles.
@@ -1084,8 +1086,9 @@ function topFourExclusion(s,g,size){
 function finalGames(s,f,duel,size=4){
  const catalog=catalogGames(s);
  if(duel){
-  // One entry per title for a fair draw, with replacement across all five slots.
-  const ids=new Set(),titles=new Set();
+  // Only this series consumes titles. Earlier phases do not affect the BO5.
+  const picks=f?.picks||[];
+  const ids=new Set(picks.map(g=>g.id)),titles=new Set(picks.map(g=>finalTitleKey(g.name)));
   return catalog.filter(g=>{
    const title=finalTitleKey(g.name);
    if(!catalogPhase(g,'final')||!g.duel.includes(1)||ids.has(g.id)||titles.has(title))return false;
@@ -1111,12 +1114,14 @@ function applyFinal(s,a,host,actor,rng,now){
   recordGameDraw(s,game);t.pendingRound=null;
   (tied?f.ties:f.rounds).push({id:game.id,name:game.name,order:a.order.slice(),places:places.slice()});
  }else if(f.picks.length<3){
-  const owner=table[f.picks.length===2?1:0],g=finalGames(s,f,true).find(g=>g.id===a.id);
+  const games=finalGames(s,f,true);
+  requireRule(games.length>=5-f.picks.length,'Habilita cinco juegos 1 vs 1 distintos para el BO5.');
+  const owner=table[f.picks.length===2?1:0],g=games.find(g=>g.id===a.id);
   requireRule(a.type==='betaFinalPick'&&(host||actor===owner)&&g,'Selección de finalista inválida.');
   f.picks.push({id:g.id,name:g.name,owner});recordGameDraw(s,g);if(f.picks.length===3){f.voteId=s.rev+1;f.voteFormat='single-random-v1';}
  }else if(f.picks.length<5){
   const games=finalGames(s,f,true),eligible=new Set(games.map(g=>g.id));
-  requireRule(f.picks.length===3&&games.length>0,'Habilita un juego 1 vs 1 para la Gran Final.');
+  requireRule(f.picks.length===3&&games.length>=2,'Se necesitan dos juegos 1 vs 1 distintos para cerrar la votación.');
   if(a.type==='betaFinalVote'){
    requireRule(actor&&!table.slice(0,2).includes(actor)&&Array.isArray(a.ids)&&a.ids.length===1&&eligible.has(a.ids[0]),'Elige un solo juego como miembro de la comunidad.');
    requireRule(Number.isSafeInteger(a.voteId)&&a.voteId===f.voteId,'La votación cambió.');
@@ -1132,7 +1137,8 @@ function applyFinal(s,a,host,actor,rng,now){
     const counts=games.map(g=>({game:g,votes:f.ballots.filter(b=>b.ids.includes(g.id)).length})),max=Math.max(...counts.map(x=>x.votes)),leaders=counts.filter(x=>x.votes===max);
     community=leaders[leaders.length===1?0:chooseIndex(rng,leaders.length)].game;
    }
-   const random=games[chooseIndex(rng,games.length)];
+   const remaining=games.filter(g=>g.id!==community.id);
+   const random=remaining[chooseIndex(rng,remaining.length)];
    f.picks.push({id:community.id,name:community.name,owner:manual?'Organizador':'Comunidad'},
     {id:random.id,name:random.name,owner:'Sorteo Burundis'});
    recordGameDraw(s,community);recordGameDraw(s,random);
@@ -1602,7 +1608,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
  if(a.type==='savePodiumLabels')return savePodiumLabels(s,a,role);
  if(a.type.startsWith('prize')){prizeApply(s,a,role,actor,now,randomIndex);s.rev++;return s;}
  if(prizePending(s)&&(/^(beta|group)/.test(a.type)||a.type==='removeRound')&&!['groupCinemaStart','groupCinemaSkip','betaCinemaStart','betaCinemaSkip','betaCinemaContinue'].includes(a.type))throw Error('Completa la fase de premios antes de continuar.');
- if(['catalogRemove','catalogSave','catalogReserve','catalogAdd'].includes(a.type)&&s.later?.phase==='final'&&s.later.finale?.picks.length===3&&finalGames(s,s.later.finale,true).length>0)throw Error('El catálogo está bloqueado hasta cerrar la votación de la Gran Final.');
+ if(['catalogRemove','catalogSave','catalogReserve','catalogAdd'].includes(a.type)&&s.later?.phase==='final'&&s.later.finale?.picks.length===3&&finalGames(s,s.later.finale,true).length>=2)throw Error('El catálogo está bloqueado hasta cerrar la votación de la Gran Final.');
  if(a.type==='catalogRemove'){
   const g=gameById(a.gameId,s),f=s.later?.finale;
   if(role!=='host'||a.rev!==s.rev||!g||g.seed||catalogUsed(s,g)||[...(f?.rounds||[]),...(f?.ties||[]),...(f?.picks||[])].some(x=>x.id===g.id)||f?.ballots.some(b=>b.ids.includes(g.id)))throw Error('Juego utilizado, protegido o catálogo desactualizado.');
