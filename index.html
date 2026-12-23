@@ -940,7 +940,7 @@ function planTournament(source,opts={}){
  rounds.sort((a,b)=>a.teams.length-b.teams.length);
  const remaining=Object.values(left).reduce((a,b)=>a+b,0);
  const finalPool=finalGames(s,{picks:[]},true).length;
- if(!finalPool)warnings.push('Gran Final · Habilita un juego 1 vs 1. Se permiten repeticiones.');
+ if(finalPool<5)warnings.push('Gran Final · Habilita cinco juegos 1 vs 1 distintos.');
  return {live,n,limit,limits,members,total,remaining,left,rounds,reserves,routes,warnings,capacity,needed:slots.length,planned:rounds.length+reserves.length};
 }
 function catalogSave(s,a){
@@ -1362,7 +1362,9 @@ function upgradeState(s,now=Date.now()){
  const t=s.later;
  if(t?.finale&&!t.finale.roundTarget){t.finale.roundTarget=t.finale.rounds?.length===3?3:TOP_FOUR_ROUNDS;changed=true;}
  if(t?.phase==='assembly'&&!Number.isFinite(t.assemblyDeadline)){t.assemblyDeadline=now+ASSEMBLY_MS;changed=true;}
- if(t?.phase==='final'&&t.finale?.picks.length===3){const f=t.finale;if(f.voteFormat!=='single-random-v1'){if(f.ballots?.length)f.voteReset=true;f.ballots=[];f.voteFormat='single-random-v1';f.voteId=s.rev+1;changed=true;}else if(!Number.isSafeInteger(f.voteId)){f.voteId=s.rev+1;changed=true;}}
+ if(t?.phase==='final'&&t.finale?.picks.length===3){const f=t.finale;
+  const eligible=new Set(finalGames(s,f,true).map(g=>g.id));
+  if(f.voteFormat!=='single-random-v1'||f.ballots?.some(b=>!eligible.has(b.ids[0]))){if(f.ballots?.length)f.voteReset=true;f.ballots=[];f.voteFormat='single-random-v1';f.voteId=s.rev+1;changed=true;}else if(!Number.isSafeInteger(f.voteId)){f.voteId=s.rev+1;changed=true;}}
  if(t?.phase==='final'&&t.presentation?.manual&&(t.presentation.bo5||t.presentation.scenes?.some(x=>['finalIntro','finalClash','finalPoint','finalShowdown','champion'].includes(x.kind)))){if(!Number.isFinite(t.presentation.at))t.presentation.at=now;t.presentation.manual=false;changed=true;}
  if(t&&!t.short&&activePlayers(s).length>10&&['odd','pairs'].includes(t.phase)&&!t.pendingRound&&!t.pairs?.length&&t.remaining?.length>=6&&t.remaining.length<=8&&new Set(t.remaining).size===t.remaining.length&&t.history.some(r=>r.stage==='survival')&&!t.history.some(r=>['alliances','salvation','odd'].includes(r.stage))){
   startIndividualSalvation(t,t.remaining);changed=true;
@@ -1641,7 +1643,7 @@ function finalTable(t,f){
 // Compare titles as well as IDs: old/custom entries can name the same game differently.
 function finalTitleKey(name){
  const key=finalExclusiveKey(betaKey(name).normalize('NFKD').replace(/\p{M}/gu,'').replace(/[._-]+/g,' ').replace(/\s+/g,' ').trim());
- const aliases=new Map([['chess','ajedrez'],['english checkers','damas inglesas'],['english draughts','damas inglesas'],['checkers','damas inglesas'],['chinese checkers','damas chinas'],['super smash brothers melee','super smash bros. melee']]);return aliases.get(key)||key;
+ const aliases=new Map([['cs2','counter strike 2'],['chess','ajedrez'],['english checkers','damas inglesas'],['english draughts','damas inglesas'],['checkers','damas inglesas'],['chinese checkers','damas chinas'],['super smash brothers melee','super smash bros. melee']]);return aliases.get(key)||key;
 }
 // A Top 4 playoff uses one player on each side, independently of the
 // team sizes configured for earlier phases. Never borrow BO5-only titles.
@@ -1666,8 +1668,9 @@ function topFourExclusion(s,g,size){
 function finalGames(s,f,duel,size=4){
  const catalog=catalogGames(s);
  if(duel){
-  // One entry per title for a fair draw, with replacement across all five slots.
-  const ids=new Set(),titles=new Set();
+  // Only this series consumes titles. Earlier phases do not affect the BO5.
+  const picks=f?.picks||[];
+  const ids=new Set(picks.map(g=>g.id)),titles=new Set(picks.map(g=>finalTitleKey(g.name)));
   return catalog.filter(g=>{
    const title=finalTitleKey(g.name);
    if(!catalogPhase(g,'final')||!g.duel.includes(1)||ids.has(g.id)||titles.has(title))return false;
@@ -1693,12 +1696,14 @@ function applyFinal(s,a,host,actor,rng,now){
   recordGameDraw(s,game);t.pendingRound=null;
   (tied?f.ties:f.rounds).push({id:game.id,name:game.name,order:a.order.slice(),places:places.slice()});
  }else if(f.picks.length<3){
-  const owner=table[f.picks.length===2?1:0],g=finalGames(s,f,true).find(g=>g.id===a.id);
+  const games=finalGames(s,f,true);
+  requireRule(games.length>=5-f.picks.length,'Habilita cinco juegos 1 vs 1 distintos para el BO5.');
+  const owner=table[f.picks.length===2?1:0],g=games.find(g=>g.id===a.id);
   requireRule(a.type==='betaFinalPick'&&(host||actor===owner)&&g,'Selección de finalista inválida.');
   f.picks.push({id:g.id,name:g.name,owner});recordGameDraw(s,g);if(f.picks.length===3){f.voteId=s.rev+1;f.voteFormat='single-random-v1';}
  }else if(f.picks.length<5){
   const games=finalGames(s,f,true),eligible=new Set(games.map(g=>g.id));
-  requireRule(f.picks.length===3&&games.length>0,'Habilita un juego 1 vs 1 para la Gran Final.');
+  requireRule(f.picks.length===3&&games.length>=2,'Se necesitan dos juegos 1 vs 1 distintos para cerrar la votación.');
   if(a.type==='betaFinalVote'){
    requireRule(actor&&!table.slice(0,2).includes(actor)&&Array.isArray(a.ids)&&a.ids.length===1&&eligible.has(a.ids[0]),'Elige un solo juego como miembro de la comunidad.');
    requireRule(Number.isSafeInteger(a.voteId)&&a.voteId===f.voteId,'La votación cambió.');
@@ -1714,7 +1719,8 @@ function applyFinal(s,a,host,actor,rng,now){
     const counts=games.map(g=>({game:g,votes:f.ballots.filter(b=>b.ids.includes(g.id)).length})),max=Math.max(...counts.map(x=>x.votes)),leaders=counts.filter(x=>x.votes===max);
     community=leaders[leaders.length===1?0:chooseIndex(rng,leaders.length)].game;
    }
-   const random=games[chooseIndex(rng,games.length)];
+   const remaining=games.filter(g=>g.id!==community.id);
+   const random=remaining[chooseIndex(rng,remaining.length)];
    f.picks.push({id:community.id,name:community.name,owner:manual?'Organizador':'Comunidad'},
     {id:random.id,name:random.name,owner:'Sorteo Burundis'});
    recordGameDraw(s,community);recordGameDraw(s,random);
@@ -2184,7 +2190,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
  if(a.type==='savePodiumLabels')return savePodiumLabels(s,a,role);
  if(a.type.startsWith('prize')){prizeApply(s,a,role,actor,now,randomIndex);s.rev++;return s;}
  if(prizePending(s)&&(/^(beta|group)/.test(a.type)||a.type==='removeRound')&&!['groupCinemaStart','groupCinemaSkip','betaCinemaStart','betaCinemaSkip','betaCinemaContinue'].includes(a.type))throw Error('Completa la fase de premios antes de continuar.');
- if(['catalogRemove','catalogSave','catalogReserve','catalogAdd'].includes(a.type)&&s.later?.phase==='final'&&s.later.finale?.picks.length===3&&finalGames(s,s.later.finale,true).length>0)throw Error('El catálogo está bloqueado hasta cerrar la votación de la Gran Final.');
+ if(['catalogRemove','catalogSave','catalogReserve','catalogAdd'].includes(a.type)&&s.later?.phase==='final'&&s.later.finale?.picks.length===3&&finalGames(s,s.later.finale,true).length>=2)throw Error('El catálogo está bloqueado hasta cerrar la votación de la Gran Final.');
  if(a.type==='catalogRemove'){
   const g=gameById(a.gameId,s),f=s.later?.finale;
   if(role!=='host'||a.rev!==s.rev||!g||g.seed||catalogUsed(s,g)||[...(f?.rounds||[]),...(f?.ties||[]),...(f?.picks||[])].some(x=>x.id===g.id)||f?.ballots.some(b=>b.ids.includes(g.id)))throw Error('Juego utilizado, protegido o catálogo desactualizado.');
@@ -3571,17 +3577,18 @@ function renderLater(){
    const deciding=leaders.every(n=>score(n)===2),point=leaders.find(n=>score(n)===2);
    body+='<div class="bo5-arena"><div class="rb-bo5-crowd" aria-hidden="true">'+GROUP_ARENA_ART+'</div><div class="bo5-kicker">ROAD TO GLORY · BEST OF FIVE</div><div class="bo5-sides">'+leaders.map((n,i)=>'<article class="bo5-side bo5-side-'+i+'">'+rbRoster([n])+'<small>FINALISTA #'+(i+1)+'</small><b>'+score(n)+'</b><div class="bo5-pips">'+[0,1,2].map(k=>'<i class="'+(score(n)>k?'filled':'')+'"></i>').join('')+'</div></article>').join('<strong class="bo5-vs">VS</strong>')+'</div><h3>'+esc(f.champion?'CAMPEÓN · '+f.champion:deciding?'THE FINAL SHOWDOWN':point?'CHAMPIONSHIP POINT':f.picks.length<5?'SELECCIÓN DE JUEGOS':'ROUND '+(f.wins.length+1))+'</h3><div class="bo5-games">'+Array.from({length:5},(_,i)=>{const g=f.picks[i],w=f.wins[i];return '<article class="'+(w?'done':!f.champion&&i===f.wins.length&&f.picks.length===5?'current':'')+'"><small>G'+(i+1)+'</small><strong>'+esc(g?.name||'Por elegir')+'</strong><small>'+esc(w?'Ganó '+w:f.champion?'No disputado':g?.owner||['1.er lugar del Top 4','1.er lugar del Top 4','2.º lugar del Top 4','Comunidad','Sorteo Burundis'][i])+'</small></article>';}).join('')+'</div></div>';
    if(host&&t.presentation)body+='<div class="bar">'+btn('bo5-replay','Repetir última cinemática',false)+btn('bo5-skip','Omitir cinemática',false)+'</div>';
-   if(f.picks.length<5&&!candidates.length)body+='<p class="catalog-warn">Habilita al menos un juego 1 vs 1 para la Gran Final.</p>';
    if(f.picks.length<3){
-    const owner=leaders[f.picks.length===2?1:0];body+='<h3>Elige '+esc(owner)+'</h3><p class="muted">En la Gran Final se pueden repetir juegos.</p>';
-    if(host||me===owner)body+=options?gameSelect('final-game')+btn('final-pick','Confirmar juego'):'Configura juegos 1v1 para la final en el catálogo.';
+    const owner=leaders[f.picks.length===2?1:0];body+='<h3>Elige '+esc(owner)+'</h3><p class="muted">Puedes elegir juegos de fases anteriores. Cada título solo puede aparecer una vez en el BO5.</p>';
+    if(candidates.length<5-f.picks.length)body+='<p class="catalog-warn">Habilita cinco juegos 1 vs 1 distintos en el catálogo.</p>';
+    else if(host||me===owner)body+=options?gameSelect('final-game')+btn('final-pick','Confirmar juego'):'Configura juegos 1v1 para la final en el catálogo.';
     bindFinal=()=>bind('final-pick',()=>send('betaFinalPick',{id:val('final-game')}));
    }else if(f.picks.length<5){
-    body+='<section class="rb-vote-panel"><h3>Votación anónima de la comunidad</h3><p>Elige un juego con un solo clic. Tu voto es definitivo. El más votado será el cuarto juego. El quinto se sortea entre todos los juegos habilitados, incluso los ya elegidos.</p>';
+    body+='<section class="rb-vote-panel"><h3>Votación anónima de la comunidad</h3><p>Elige un juego con un solo clic. Tu voto es definitivo. El más votado será el cuarto juego. El quinto se sortea entre los juegos que quedan después de la votación.</p>';
     if(f.voteReset)body+='<p class="catalog-warn">La votación se reinició. Si votaste antes, vuelve a elegir un juego.</p>';
-    if(discordUser&&!leaders.includes(me)&&candidates.length>0)body+=discordUser.finalVoteCast?'<p class="rb-status qualified">✓ Voto registrado. Espera los resultados.</p>':'<div class="rb-final-votes">'+candidates.map(g=>'<button type="button" class="rb-final-vote-choice" data-final-vote="'+esc(g.id)+'">'+gameArtwork(g.id)+'<strong>'+esc(g.name)+'</strong><small>Votar</small></button>').join('')+'</div>';
+    if(candidates.length<2)body+='<p class="catalog-warn">Faltan juegos en el catálogo. Se necesitan dos títulos disponibles.</p>';
+    if(discordUser&&!leaders.includes(me)&&candidates.length>=2)body+=discordUser.finalVoteCast?'<p class="rb-status qualified">✓ Voto registrado. Espera los resultados.</p>':'<div class="rb-final-votes">'+candidates.map(g=>'<button type="button" class="rb-final-vote-choice" data-final-vote="'+esc(g.id)+'">'+gameArtwork(g.id)+'<strong>'+esc(g.name)+'</strong><small>Votar</small></button>').join('')+'</div>';
     if(!discordUser)body+='<p>Entra con Discord para votar.</p>';else if(leaders.includes(me))body+='<p>Los finalistas no participan en esta votación.</p>';
-    if(host&&candidates.length>0)body+='<div class="bar">'+btn('close-final','Cerrar votación y sortear último juego')+'</div><details class="rb-details"><summary>Sustituir la elección de la comunidad</summary><p>Elige el cuarto juego. El quinto se sortea automáticamente.</p>'+gameSelect('override-game')+btn('override-final','Confirmar elección manual',false)+'</details>';
+    if(host&&candidates.length>=2)body+='<div class="bar">'+btn('close-final','Cerrar votación y sortear último juego')+'</div><details class="rb-details"><summary>Sustituir la elección de la comunidad</summary><p>Elige el cuarto juego. El quinto se sortea automáticamente.</p>'+gameSelect('override-game')+btn('override-final','Confirmar elección manual',false)+'</details>';
     body+='</section>';
     bindFinal=()=>{
      const voteButtons=[...el.querySelectorAll('[data-final-vote]')];
@@ -3646,13 +3653,13 @@ function assignedPhaseText(game){
  return names.length?'Asignado a '+names.join(' · '):'Sin fase asignada';
 }
 function renderCentralCatalog(){
- const el=$('central-catalog-view'),games=catalogGames(state),alloc=catalogAllocation(state),phase=state.later?.phase,locked=!!state.later?.pendingRound||!!state.groups?.rounds.some(r=>r.winner==='pending'),final=finalGames(state,{picks:[]},true),send=(type,extra)=>act({type,rev:state.rev,...extra});
+ const el=$('central-catalog-view'),games=catalogGames(state),alloc=catalogAllocation(state),phase=state.later?.phase,locked=!!state.later?.pendingRound||!!state.groups?.rounds.some(r=>r.winner==='pending'),final=finalGames(state,state.later?.finale,true),send=(type,extra)=>act({type,rev:state.rev,...extra});
  const current=phase==='salvation'||phase==='lastSave'?'salvation':phase==='alliances'&&state.later.short?'shortPairs':phase==='survival'||phase==='odd'?'survival':phase==='alliances'?'alliances':phase==='final'?(finalState(state.later).rounds.length<topFourRounds(state.later)||finalTable(state.later,finalState(state.later)).tied?'top4':'final'):'groups';
  function status(game,filter){
   if(game.seed)return 'Clasificación de capitanes';
   if(game.review)return 'Por confirmar';
   const phase=CATALOG_PHASES.includes(filter)?filter:current;
-  if(phase==='final'&&final.some(g=>g.id===game.id))return 'Disponible · Se puede repetir';
+  if(phase==='final'&&catalogPhase(game,'final')&&game.duel.includes(1))return final.some(g=>g.id===game.id)?'Disponible':'Ya seleccionado o duplicado';
   if(phase==='top4'){
    const size=state.later?.phase==='final'?rouletteSpecs(state.later)[0]?.teams.length:4;
    return topFourExclusion(state,game,size||4)||'Disponible';
@@ -3665,7 +3672,7 @@ function renderCentralCatalog(){
  }
  const chip=(label,svg)=>'<span class="catalog-format">'+svg+'<small>'+esc(label)+'</small></span>';
  const formats=g=>{const rule=gameRule(state,g.id),cap=rule.maxPlayers;return (g.duel||[]).filter(n=>n<=perTeamGameCap(rule,2)).map(n=>chip(n+'v'+n,catalogDrawing(2,n))).concat((g.multi||[]).filter(x=>x.size<=perTeamGameCap(rule,x.teams)).map(x=>chip(Array(x.teams).fill(x.size).join('v'),catalogDrawing(x.teams,x.size))),g.ffa>=2?[chip('FFA · hasta '+Math.min(g.ffa,cap),catalogDrawing(Math.min(g.ffa,cap),1,true))]:[]).join('');};
- el.innerHTML=(draftComplete(state)&&!state.later?'<button type="button" id="catalog-new-round">Crear ronda manual</button>':'')+'<div class="catalog-phase-flow">'+catalogPhaseFlow()+'</div><h2>Reservas para las siguientes fases</h2><div class="catalog-reserves">'+alloc.rows.map(r=>'<article><strong>'+esc(r.label)+'</strong><b class="'+(r.covered===r.count?'catalog-good':'catalog-warn')+'">'+r.covered+'/'+r.count+'</b><div class="catalog-track"><i style="width:'+Math.min(100,100*r.covered/r.count)+'%"></i></div></article>').join('')+'<article><strong>Final · juegos 1v1</strong><b>'+final.length+'</b><small>Gran Final · Se permiten repeticiones</small><button id="catalog-final-only" type="button">Ver juegos de la final</button></article></div>'+(alloc.covered<alloc.needed?'<p class="catalog-warn">Faltan '+(alloc.needed-alloc.covered)+' juegos distintos para cubrir las reservas. Añade juegos o ajusta la planificación.</p>':'')+'<div class="bar"><label>Reserva FFA de salvación <input id="reserve-pairs" type="number" min="0" max="12" value="'+(state.catalogReserve?.pairs??4)+'"></label><label>Reserva Supervivencia <input id="reserve-survival" type="number" min="0" max="14" value="'+(state.catalogReserve?.survival??6)+'"></label><button id="save-catalog-reserve" '+(locked?'disabled':'')+'>Guardar reservas</button></div><p class="muted">Reservas mínimas de planificación. Supervivencia puede requerir más juegos. Las modalidades pendientes no entran a la ruleta.</p><div class="bar"><input id="catalog-search" placeholder="Buscar juego"><select id="catalog-filter"><option value="">Todas las fases</option>'+CATALOG_PHASES.map(p=>'<option value="'+p+'">'+catalogLabels[p]+'</option>').join('')+'<option value="review">Por confirmar</option></select><input id="catalog-new" maxlength="80" placeholder="Nuevo juego"><button id="catalog-add">Añadir</button><button id="catalog-add-final" type="button">Añadir a Gran Final (1v1)</button></div><div id="catalog-grid" class="catalog-central-grid"></div>';
+ el.innerHTML=(draftComplete(state)&&!state.later?'<button type="button" id="catalog-new-round">Crear ronda manual</button>':'')+'<div class="catalog-phase-flow">'+catalogPhaseFlow()+'</div><h2>Reservas para las siguientes fases</h2><div class="catalog-reserves">'+alloc.rows.map(r=>'<article><strong>'+esc(r.label)+'</strong><b class="'+(r.covered===r.count?'catalog-good':'catalog-warn')+'">'+r.covered+'/'+r.count+'</b><div class="catalog-track"><i style="width:'+Math.min(100,100*r.covered/r.count)+'%"></i></div></article>').join('')+'<article><strong>Final · juegos 1v1</strong><b>'+final.length+'</b><small>Gran Final · Títulos disponibles</small><button id="catalog-final-only" type="button">Ver juegos de la final</button></article></div>'+(alloc.covered<alloc.needed?'<p class="catalog-warn">Faltan '+(alloc.needed-alloc.covered)+' juegos distintos para cubrir las reservas. Añade juegos o ajusta la planificación.</p>':'')+'<div class="bar"><label>Reserva FFA de salvación <input id="reserve-pairs" type="number" min="0" max="12" value="'+(state.catalogReserve?.pairs??4)+'"></label><label>Reserva Supervivencia <input id="reserve-survival" type="number" min="0" max="14" value="'+(state.catalogReserve?.survival??6)+'"></label><button id="save-catalog-reserve" '+(locked?'disabled':'')+'>Guardar reservas</button></div><p class="muted">Reservas mínimas de planificación. Supervivencia puede requerir más juegos. Las modalidades pendientes no entran a la ruleta.</p><div class="bar"><input id="catalog-search" placeholder="Buscar juego"><select id="catalog-filter"><option value="">Todas las fases</option>'+CATALOG_PHASES.map(p=>'<option value="'+p+'">'+catalogLabels[p]+'</option>').join('')+'<option value="review">Por confirmar</option></select><input id="catalog-new" maxlength="80" placeholder="Nuevo juego"><button id="catalog-add">Añadir</button><button id="catalog-add-final" type="button">Añadir a Gran Final (1v1)</button></div><div id="catalog-grid" class="catalog-central-grid"></div>';
  const grid=$('catalog-grid');
  function draw(){
  const q=$('catalog-search').value.toLowerCase(),filter=$('catalog-filter').value;
@@ -3713,7 +3720,7 @@ function renderTournamentPlanner(){
  <div class="bar"><label>Participantes <select id="plan-players">${choices.map(n=>'<option '+(n===selected?'selected':'')+'>'+n+'</option>').join('')}</select></label>
  <button class="primary" id="plan-run" ${active<8?'disabled':''}>Simular torneo</button>
  <button id="plan-catalog">Catálogo y reservas</button></div>
- <p class="muted">Simulación independiente. Incluye las rondas de desempate previstas en el formato. El BO5 puede reutilizar juegos.</p>
+ <p class="muted">Simulación independiente. Incluye las rondas de desempate previstas en el formato. El BO5 requiere cinco juegos distintos y admite títulos de fases anteriores.</p>
  <p class="catalog-warn" id="plan-error" role="alert"></p><div id="plan-results"></div>`;
  $('plan-catalog').onclick=()=>selectSidePage('catalog-admin');
  function show(p){
@@ -3800,7 +3807,7 @@ function rbGuideData(page,s){
  pairs:['Formación de parejas','Tienes 3 minutos para negociar. Envía una propuesta y espera a que el otro jugador la acepte. La pareja confirmada queda bloqueada.','Puedes rechazar o retirar una propuesta pendiente. Al agotarse el tiempo, solo los jugadores libres se sortean. Si quedan dos libres, se emparejan automáticamente.','El organizador puede intervenir. Dos parejas avanzarán al Top 4.'],
  alliances:['Alianzas',t.pairs?.length===4?'Las cuatro parejas compiten en un cuadro de doble eliminación. Las dos clasificadas pasan al Top 4.':'Las tres parejas juegan entre sí. La pareja con dos victorias clasifica directamente. Si todas ganan una vez, se suman las victorias del FFA de cada pareja. Si persiste el empate, se sortea.','Los integrantes confirman sus representantes para el formato sorteado. No se consumen vidas individuales. Las dos parejas clasificadas se separan para competir individualmente.' ],
  final:['Top 4 individual','Los cuatro juegan '+topFourRounds(t)+' partidas. Los puestos valen 4, 3, 2 y 1 puntos. Quienes empatan reciben los puntos completos de su puesto. Por ejemplo, 1.º, 2.º, 2.º y 4.º suman 4, 3, 3 y 1.','Los dos primeros avanzan al BO5. Si un empate afecta los puestos de finalista, se juega un desempate.'],
- bo5:['Gran Final BO5','Duelo individual al mejor de cinco. Gana el primero en conseguir tres victorias.','El primer clasificado elige dos juegos y el segundo elige uno. Después de las tres elecciones de los finalistas, cada miembro de la comunidad emite un voto anónimo definitivo por un juego. El más votado será el cuarto y el organizador puede sustituirlo. El quinto se sortea entre todos los títulos habilitados. Se permiten repeticiones en los cinco puestos.'],
+ bo5:['Gran Final BO5','Duelo individual al mejor de cinco. Gana el primero en conseguir tres victorias.','El primer clasificado elige dos juegos y el segundo elige uno. Después de las tres elecciones de los finalistas, cada miembro de la comunidad emite un voto anónimo definitivo por un juego. El más votado será el cuarto y el organizador puede sustituirlo. El quinto se sortea entre los títulos restantes. Los cinco juegos deben ser distintos, aunque se hayan jugado en fases anteriores.'],
  champion:['Coronación','El primer finalista en ganar tres partidas se corona campeón. Puedes consultar los resultados en el historial.']
  };
  if(key==='groups'&&activePlayers(s).length===15&&teamCount(s)===4)rules.groups.push('Si el último equipo tiene cuatro integrantes, juegan un FFA y uno vuelve. Si tiene tres, ya hay 12 clasificados.');
