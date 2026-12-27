@@ -109,3 +109,52 @@ test('balanced mixed rosters have exactly enough lives for six full lineups per 
   }
  }
 });
+
+function openDuel(n,teams){
+ const f=fixture(n),{state:s,act}=f;
+ // Both sides sent one player in each earlier duel, saving two lives.
+ const schedule=s.groups.schedule;
+ const target=schedule.find(x=>x.mode==='duel'&&teams.every(i=>x.teams.includes(i)));
+ const other=schedule.find(x=>x.day===target.day&&x!==target);
+ const prior=schedule.filter(x=>x.mode==='duel'&&x.day!==target.day);
+ s.groups.schedule=[...prior,target,other,...schedule.slice(6)];
+ for(const slot of prior){
+  const lineups=[[],[],[],[]];
+  for(const i of slot.teams)lineups[i]=[s.captains[i]];
+  s.groups.rounds.push({id:s.groups.nextRoundId++,teams:slot.teams,mode:'duel',lineups,locked:true,winner:'draw'});
+ }
+ const request={gameId:'duck-game',teams,mode:'duel',winner:'pending'};
+ act('groupRound',request);
+ return {...f,r:s.groups.rounds.at(-1)};
+}
+
+test('a trio caps both sides at three, including host resize and automatic lineups',()=>{
+ for(const n of [13,14,15]){
+  const {state:s,act,r,random}=openDuel(n,[0,3]);
+  assert.equal(r.size,3);
+  assert.deepEqual(m.groupResizeOptions(s,r),[2,3]);
+  assert.throws(()=>act('groupRound',{id:r.id,index:s.groups.rounds.indexOf(r),title:r.title,winner:'pending',size:4}),/Formato inválido/);
+  // Simulate a stale round that still carries the catalog maximum.
+  r.size=4;
+  for(const i of r.teams)assert.equal(m.groupLineupCap(s,r,i),3);
+  assert.throws(()=>act('groupLineup',{id:r.id,team:0,names:m.teamMembers(s,0)}),/equipo más pequeño/);
+  m.expireLineups(s,200000,random);
+  assert.ok(r.locked);
+  assert.deepEqual(r.teams.map(i=>r.lineups[i].length),[3,3]);
+ }
+});
+
+test('two full rosters can play 4v4 even with a trio in a different matchup',()=>{
+ for(const n of [14,15,16]){
+  const {state:s,act,r}=openDuel(n,[0,1]);
+  assert.equal(r.size,4);
+  const send=(team,count)=>act('groupLineup',{id:r.id,team,names:m.teamMembers(s,team).slice(0,count)});
+  send(0,3);
+  assert.equal(m.groupLineupCap(s,r,1),4);
+  send(1,4);
+  assert.equal(r.lineupReply,0);
+  send(0,4);
+  assert.ok(r.locked);
+  assert.deepEqual(r.teams.map(i=>r.lineups[i].length),[4,4]);
+ }
+});
