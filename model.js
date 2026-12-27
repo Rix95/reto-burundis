@@ -232,7 +232,16 @@ function groupSquadCaps(s,teams,rule,exceptId=null){
  return caps.some(n=>n<1)?teams.map(()=>0):caps;
 }
 function pubgSquadCaps(s,teams,rule,exceptId=null){const slot=scheduledSlot(s,exceptId);return slot&&(slot.tie||slot.mode!=='ffa')?teams.map(()=>0):groupSquadCaps(s,teams,rule,exceptId);}
-function groupLineupCap(s,r,team){const teams=matchTeams(s,r);if(!flexibleGroupSquads(s,teams,r.id))return r.size;return Math.min(r.size,groupSquadCaps(s,teams,roundRules(s,r),r.id)[teams.indexOf(team)]||0);}
+// A duel uses the smaller active roster, even if the saved game permits more.
+// Voluntarily sending fewer players does not change the other captain's limit.
+function groupRosterCap(s,teams,size){
+ return teams.length===2?Math.min(size,matchCapacity(s,teams)):size;
+}
+function groupLineupCap(s,r,team){
+ const teams=matchTeams(s,r);
+ if(!flexibleGroupSquads(s,teams,r.id))return groupRosterCap(s,teams,r.size);
+ return Math.min(r.size,groupSquadCaps(s,teams,roundRules(s,r),r.id)[teams.indexOf(team)]||0);
+}
 function groupSizes(s,teams,g,exceptId=null,mode=null){
  if(!g||teams.length<2)return [];
  const r=exceptId===null?null:s.groups?.rounds.find(r=>r.id===exceptId);
@@ -243,7 +252,7 @@ function groupSizes(s,teams,g,exceptId=null,mode=null){
  return preferred.length?preferred:sizesFor(withoutInputLimits(rule));
 }
 function groupSizesForRule(s,teams,g,exceptId,rule){
- const cap=maxGameSize(s,teams,rule,exceptId),slot=scheduledSlot(s,exceptId);
+ const cap=groupRosterCap(s,teams,maxGameSize(s,teams,rule,exceptId)),slot=scheduledSlot(s,exceptId);
  if(g.id==='pubg'&&(teams.length!==4||slot?.tie||slot&&slot.mode!=='ffa'))return [];
  if(flexibleGroupSquads(s,teams,exceptId)){
   const caps=groupSquadCaps(s,teams,rule,exceptId);
@@ -732,7 +741,9 @@ function expireLineups(s,now,randomIndex){
 }
 function validLineup(s,r,team,names){
  if(!Array.isArray(names)||names.length<1||names.length>r.size||new Set(names).size!==names.length)throw Error('Selecciona entre 1 y '+r.size+' jugadores diferentes.');
- if(!matchTeams(s,r).includes(team))throw Error('Este equipo no participa.');
+ const teams=matchTeams(s,r);
+ if(!teams.includes(team))throw Error('Este equipo no participa.');
+ if(names.length>groupRosterCap(s,teams,r.size))throw Error('El equipo más pequeño marca el máximo de jugadores por lado.');
  if(!protectsGroupPlaces(s,r,team,names))throw Error('Cambia la alineación para dejar dos representantes disponibles por ronda pendiente.');
  const members=teamMembers(s,team),rule=roundRules(s,r);
  if(!r.locked&&names.length>groupLineupCap(s,r,team))throw Error('Este equipo no tiene suficientes participaciones o controles disponibles para ese cupo.');

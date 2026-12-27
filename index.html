@@ -843,7 +843,16 @@ function groupSquadCaps(s,teams,rule,exceptId=null){
  return caps.some(n=>n<1)?teams.map(()=>0):caps;
 }
 function pubgSquadCaps(s,teams,rule,exceptId=null){const slot=scheduledSlot(s,exceptId);return slot&&(slot.tie||slot.mode!=='ffa')?teams.map(()=>0):groupSquadCaps(s,teams,rule,exceptId);}
-function groupLineupCap(s,r,team){const teams=matchTeams(s,r);if(!flexibleGroupSquads(s,teams,r.id))return r.size;return Math.min(r.size,groupSquadCaps(s,teams,roundRules(s,r),r.id)[teams.indexOf(team)]||0);}
+// A duel uses the smaller active roster, even if the saved game permits more.
+// Voluntarily sending fewer players does not change the other captain's limit.
+function groupRosterCap(s,teams,size){
+ return teams.length===2?Math.min(size,matchCapacity(s,teams)):size;
+}
+function groupLineupCap(s,r,team){
+ const teams=matchTeams(s,r);
+ if(!flexibleGroupSquads(s,teams,r.id))return groupRosterCap(s,teams,r.size);
+ return Math.min(r.size,groupSquadCaps(s,teams,roundRules(s,r),r.id)[teams.indexOf(team)]||0);
+}
 function groupSizes(s,teams,g,exceptId=null,mode=null){
  if(!g||teams.length<2)return [];
  const r=exceptId===null?null:s.groups?.rounds.find(r=>r.id===exceptId);
@@ -854,7 +863,7 @@ function groupSizes(s,teams,g,exceptId=null,mode=null){
  return preferred.length?preferred:sizesFor(withoutInputLimits(rule));
 }
 function groupSizesForRule(s,teams,g,exceptId,rule){
- const cap=maxGameSize(s,teams,rule,exceptId),slot=scheduledSlot(s,exceptId);
+ const cap=groupRosterCap(s,teams,maxGameSize(s,teams,rule,exceptId)),slot=scheduledSlot(s,exceptId);
  if(g.id==='pubg'&&(teams.length!==4||slot?.tie||slot&&slot.mode!=='ffa'))return [];
  if(flexibleGroupSquads(s,teams,exceptId)){
   const caps=groupSquadCaps(s,teams,rule,exceptId);
@@ -1343,7 +1352,9 @@ function expireLineups(s,now,randomIndex){
 }
 function validLineup(s,r,team,names){
  if(!Array.isArray(names)||names.length<1||names.length>r.size||new Set(names).size!==names.length)throw Error('Selecciona entre 1 y '+r.size+' jugadores diferentes.');
- if(!matchTeams(s,r).includes(team))throw Error('Este equipo no participa.');
+ const teams=matchTeams(s,r);
+ if(!teams.includes(team))throw Error('Este equipo no participa.');
+ if(names.length>groupRosterCap(s,teams,r.size))throw Error('El equipo más pequeño marca el máximo de jugadores por lado.');
  if(!protectsGroupPlaces(s,r,team,names))throw Error('Cambia la alineación para dejar dos representantes disponibles por ronda pendiente.');
  const members=teamMembers(s,team),rule=roundRules(s,r);
  if(!r.locked&&names.length>groupLineupCap(s,r,team))throw Error('Este equipo no tiene suficientes participaciones o controles disponibles para ese cupo.');
@@ -2575,7 +2586,13 @@ function gameCatalog(){
  if(rouletteActive(state,serverNow()))return '<div class="game-catalog"><p class="muted">El catálogo de selección manual se actualiza cuando se revela el juego.</p></div>';
  const availableGames=catalogGames(state).filter(g=>gameAvailable(state,g.id)&&groupSizes(state,matchSelection||activeTeams(state),g).length);
  if(availableGames.length&&!availableGames.some(g=>g.id===roundDraft.gameId)){roundDraft.gameId=availableGames[0].id;roundDraft.size=suggestedSize(state,availableGames[0]);}
- if(roundDraft.size>maxRoundSize(state)||roundDraft.count!==teamCount(state)){roundDraft.count=teamCount(state);roundDraft.size=suggestedSize(state,gameById(roundDraft.gameId,state));}
+ const teams=matchSelection||activeTeams(state);
+ if(teams.length===2){
+  const sizes=groupSizes(state,teams,gameById(roundDraft.gameId,state));
+  if(sizes.length&&!sizes.includes(roundDraft.size))roundDraft.size=sizes.at(-1);
+ }else if(roundDraft.size>maxRoundSize(state)||roundDraft.count!==teamCount(state)){
+  roundDraft.count=teamCount(state);roundDraft.size=suggestedSize(state,gameById(roundDraft.gameId,state));
+ }
  return `<div class="game-catalog"><h3>Elegir juego</h3><button type="button" id="open-central-catalog">Catálogo y reservas</button><div class="game-grid">${catalogGames(state).filter(g=>!g.seed).map(g=>`<button type="button" class="game-option ${roundDraft.gameId===g.id&&gameAvailable(state,g.id)?'selected':''}" data-game="${g.id}" aria-pressed="${roundDraft.gameId===g.id&&gameAvailable(state,g.id)}" ${availableGames.some(x=>x.id===g.id)?'':'disabled'}><strong>${esc(g.name)}</strong><small>${availableGames.some(x=>x.id===g.id)?'Disponible':catalogUsed(state,g)?'Utilizado':g.review?'Por confirmar':!catalogPhase(g,'groups')?esc(assignedPhaseText(g)):catalogProtected(state,g,'groups')?'Reservado':'Formato incompatible'}</small></button>`).join('')}</div><form id="add-round" class="game-config"><fieldset style="grid-column:1/-1"><legend>Equipos participantes</legend>${activeTeams(state).map(i=>`<label style="display:inline-flex;gap:6px;margin:6px"><input type="checkbox" name="match-team" ${state.groups.schedule?'disabled':''} value="${i}" ${(matchSelection||activeTeams(state)).includes(i)?'checked':''}>${esc(teamName(i))}</label>`).join('')}</fieldset><input name="title" maxlength="80" placeholder="Nombre opcional de ronda" value="${esc(roundDraft.title)}"><label>Formato <select name="size">${sizeOptions(roundDraft.size)}</select></label><label>Modalidad <select name="mode"></select></label><button class="primary" ${availableGames.length&&!rouletteActive(state,serverNow())?'':'disabled'}>Crear ronda</button></form><p id="game-format-note" class="muted"></p></div>`;
 }
 function arenaLayout(count){
@@ -2925,7 +2942,7 @@ function roundCard(r,i,host,inLane=false){
  const slot=state.groups.schedule?.[i],teams=matchTeams(state,r),done=r.winner!=='pending';
  const label=slot?.day?'J'+slot.day+' · Cruce '+slot.lane:slot?.tie?'Desempate':slot?.mode==='ffa'?'FFA '+(i-5):'Ronda '+(i+1);
  const sizes=teams.map(t=>r.lineups?.[t]?.length||0);
- const format=legacy?'Histórica':r.mode==='ffa'?'FFA individual':r.locked?sizes.join(' vs '):'Hasta '+r.size+' por equipo';
+ const format=legacy?'Histórica':r.mode==='ffa'?'FFA individual':r.locked?sizes.join(' vs '):'Hasta '+groupRosterCap(state,teams,r.size)+' por equipo';
  const result=done?(TEAM_IDS.includes(r.winner)&&!r.cancelled?'🏆 '+(state.captains[TEAM_IDS.indexOf(r.winner)]||roundLabels()[r.winner])+' · +'+groupWinPoints(state,r):roundLabels()[r.winner]):r.locked?'En juego':'Alineaciones';
  const title=r.title||game?.name||'Partida';
  return `<article class="lineup-round fx-round" data-round="${i}" data-id="${r.id}">
@@ -2944,6 +2961,7 @@ function openLineup(id,team){
 }
 function groupLimitNote(s,r){
  const teams=matchTeams(s,r),rule=roundRules(s,r),game=gameById(r.gameId,s);
+ if(teams.length===2&&r.size>=3&&matchCapacity(s,teams)===3)return ' En este cruce hay un equipo de tres. Ambos pueden enviar hasta tres jugadores.';
  if(!game||!r.roulette||r.freeTie)return '';
  if(flexibleGroupSquads(s,teams,r.id)){
   if(threeGroupFFAs(s))return ' Se reservan dos plazas por equipo para cada FFA.';
@@ -2976,9 +2994,9 @@ function paintLineup(){
  if(!lineupEdit)return;const e=lineupEdit,r=state.groups?.rounds.find(x=>x.id===e.id);
  if(!r||!lineupOpen(r,serverNow())||!lineupTurn(state,r,e.team)||!(role==='host'||role===String(e.team))){$('lineup-dialog').close();lineupEdit=null;return;}
  $('lineup-title').textContent=r.title+' · '+teamName(e.team);
- $('lineup-info').textContent=(r.size===1?'Elige 1 jugador. ':'Puedes enviar de 1 a '+r.size+' jugadores. ')+e.selected.length+'/'+r.size+' seleccionados.'+groupLimitNote(state,r);
- $('lineup-life-note').textContent=r.freeTie?'Desempate: no consume vidas, sin importar el resultado.':'Cada jugador consume 1 vida al participar, gane, pierda o empate la ronda.';
  const teamCap=groupLineupCap(state,r,e.team);
+ $('lineup-info').textContent=(teamCap===1?'Elige 1 jugador. ':'Puedes enviar de 1 a '+teamCap+' jugadores. ')+e.selected.length+'/'+teamCap+' seleccionados.'+groupLimitNote(state,r);
+ $('lineup-life-note').textContent=r.freeTie?'Desempate: no consume vidas, sin importar el resultado.':'Cada jugador consume 1 vida al participar, gane, pierda o empate la ronda.';
  if(flexibleGroupSquads(state,matchTeams(state,r),r.id))$('lineup-info').textContent='Cupo de tu equipo: '+teamCap+' de '+r.size+' posibles. '+e.selected.length+' seleccionados. Puedes enviar menos; se respetan las vidas y los controles disponibles.'+groupLimitNote(state,r);
  const reply=r.lineupReply===e.team;
  const rival=lineupDuel(state,r)?matchTeams(state,r).find(i=>i!==e.team):null;
@@ -2992,7 +3010,7 @@ function paintLineup(){
  }
  if(threeGroupFFAs(state)&&!r.freeTie)$('lineup-life-note').textContent='Cada participación consume una vida. Se guardan dos plazas por equipo para cada ronda pendiente.';
  const suggested=spareLineup(state,r,e.team);
- if(!reply&&r.gameId!=='pubg'&&suggested<r.size)$('lineup-info').textContent+=' Sugerencia: envía '+suggested+' para guardar una vida extra, contando 2 por cruce y 1 por FFA pendiente. También puedes usar el cupo completo.';
+ if(!reply&&r.gameId!=='pubg'&&suggested<teamCap)$('lineup-info').textContent+=' Sugerencia: envía '+suggested+' para guardar una vida extra, contando 2 por cruce y 1 por FFA pendiente. También puedes usar el cupo completo.';
  $('lineup-choices').innerHTML=teamMembers(state,e.team).map(n=>{
   const chosen=e.selected.includes(n),rule=roundRules(state,r),eliminated=!!state.groups.players[n]?.eliminated,total=groupLives(state,n),used=appearances(state,n,r.id),left=Math.max(0,total-used);
   const blocked=(!chosen&&!protectsGroupPlaces(state,r,e.team,e.selected.concat(n)))||(rule.controllerOnly&&state.controllers[n]!==true)||eliminated||(!r.freeTie&&used>=total);
@@ -3901,7 +3919,7 @@ function rbGuideData(page,s){
  lobby:['Sala de espera','El organizador confirma quién participa. Cuando inicie el reto, pasarás a Fall Guys.'+(threeGroupFFAs(s)?' Grupos con '+activePlayers(s).length+' jugadores · 6 cruces y '+groupFormatSummary(s):''),'Entra con Discord para participar o sigue la competencia como espectador.'],
  seeding:['Fall Guys','Se eligen '+teamCount(s)+' capitanes. El organizador registra al ganador de cada ronda.','Quien ya ganó no puede ocupar otra plaza. El orden de las victorias determina el orden del draft.'],
  draft:['Draft','Los capitanes eligen por turnos a un jugador disponible. La pantalla indica quién elige y cuánto tiempo le queda.','Si se agota el tiempo disponible, el sistema elige al azar entre los jugadores libres.'],
- groups:['Fase de grupos',s.groups?.schedule?'Los cuatro equipos juegan seis cruces en tres jornadas. Los dos cruces de cada jornada se juegan en paralelo. Ambos deben terminar para avanzar. Después vienen '+groupFormatSummary(s):'Los equipos compiten por puntos. Consulta los enfrentamientos y la clasificación para seguir el avance.',groupScoringLabel(s)+'. Los empates no suman puntos. Cada participación consume una vida, salvo en desempates. En los cruces, si el rival confirma más jugadores, puedes agregar compañeros o jugar con los que elegiste. Si lo superas, le toca responder. Al igualar o agotarse el tiempo, comienza la partida.','El último queda eliminado. A igualdad de puntos cuentan las victorias en los cruces entre los empatados. Si el empate persiste, se sortea el primer lugar o se juega por el último.'],
+ groups:['Fase de grupos',s.groups?.schedule?'Los cuatro equipos juegan seis cruces en tres jornadas. Los dos cruces de cada jornada se juegan en paralelo. Ambos deben terminar para avanzar. Después vienen '+groupFormatSummary(s):'Los equipos compiten por puntos. Consulta los enfrentamientos y la clasificación para seguir el avance.',groupScoringLabel(s)+'. Los empates no suman puntos. Cada participación consume una vida, salvo en desempates. En cada cruce, el equipo más pequeño marca el límite. Contra un trío puedes enviar hasta tres. Si ambos equipos tienen cuatro integrantes, se permite 4 vs 4 cuando el juego y las vidas lo permitan. Si el rival confirma más jugadores, puedes agregar compañeros o jugar con los que elegiste. Si lo superas, le toca responder. Al igualar o agotarse el tiempo, comienza la partida.','El último queda eliminado. A igualdad de puntos cuentan las victorias en los cruces entre los empatados. Si el empate persiste, se sortea el primer lugar o se juega por el último.'],
  rescue:['FFA de rescate','Si quedan 11 de 15, los cuatro integrantes del último equipo juegan una sola partida individual.','El ganador completa el equipo de tres antes del Privilegio. Los otros tres quedan eliminados.'],
  privilege:['Privilegio del Vencedor','El capitán del equipo que terminó primero decide qué pasa con los tres equipos. El organizador también puede registrar la decisión.','Conservar Equipo mantiene unido al ganador. Los otros dos equipos se disuelven y sus integrantes eligen dos capitanes.','Hacer disband disuelve los tres equipos. Todos los supervivientes votan para elegir tres capitanes.'],
  assembly:['Asamblea Burundis',t.protected?'El equipo protegido conserva su lugar. Los demás eligen dos capitanes.':'Todos los supervivientes eligen tres capitanes.','Cada participante habilitado emite un voto público. Los más votados serán capitanes. Los empates se resuelven por sorteo.'],
