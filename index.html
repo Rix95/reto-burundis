@@ -1135,7 +1135,7 @@ function available(s){return activePlayers(s).filter(n=>!s.captains.includes(n)&
 const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
  ["rix",Object.freeze({"name":"Los Reales de Rix","color":"#D4AF37","emblem":"crown"})],
  ["tht",Object.freeze({"name":"Los Cangreburguitos","color":"#FF6666","emblem":"crab"})],
- ["boo",Object.freeze({"name":"Equipo Boo","color":"#69EAEF","emblem":"ghost"})],
+ ["boo",Object.freeze({"name":"Los Fantasmitas de Boo","color":"#69EAEF","emblem":"ghost"})],
  ["geris",Object.freeze({"name":"Team Pekora","color":"#77C8FF","emblem":"rabbit"})],
  ["johnzx",Object.freeze({"name":"Los Verdes","color":"#22C55E","emblem":"aura"})],
  ["exait",Object.freeze({"name":"Los Payasos de Exait","color":"#A855F7","emblem":"clown"})],
@@ -2567,8 +2567,8 @@ function controllerValue(v){return v==='yes';}
 function renderControllers(){const editable=role==='host'&&!state.started;$('controller-settings').classList.toggle('hide',!editable);if(!editable)return;const c=controllerStats(state,state.players);$('controller-admin-status').textContent=c.yes+' con control · '+c.no+' sin control';$('controller-admin-list').innerHTML=state.players.map(n=>`<label><span>${esc(n)}</span><input type="checkbox" data-controller-name="${esc(n)}" aria-label="Tiene control: ${esc(n)}" ${state.controllers?.[n]===true?'checked':''}></label>`).join('');$('controller-admin-list').querySelectorAll('input[type=checkbox]').forEach(el=>el.onchange=async()=>{el.disabled=true;const ok=await act({type:'controller',name:el.dataset.controllerName,value:el.checked});if(!ok)renderControllers();});}
 const formatSize=size=>roundFormat(state,size),teamColor=i=>teamIdentity(state,i).color,teamName=i=>teamLabel(state,i),
  canPick=()=>{const t=clockInfo(state,serverNow());return !!t&&!t.paused&&!t.expired&&(role==='host'||role===String(current(state)));};
-const TEAM_LOGO_NAMES=Object.freeze({"rabbit":"geris","crown":"rix","crab":"tht","aura":"johnzx","clown":"exait","scales":"sailant","chip":"futter","helmet":"tatch","music":"cameliagamer","parcel":"jova","phoenix":"siner","soccer":"marmota-hawaiana","plug":"fake-saint","monogram":"joker","dragon":"xibalba","maple":"dreiniac","mask":"xaerlan"});
-function identityLogo(identity){if(identity.emblem==='ghost')return portraits.Boo;return teamArtworkAvailable&&Object.hasOwn(TEAM_LOGO_NAMES,identity.emblem)?'/assets/'+TEAM_LOGO_NAMES[identity.emblem]+'.webp':'';}
+const TEAM_LOGO_NAMES=Object.freeze({"ghost":"boo","rabbit":"geris","crown":"rix","crab":"tht","aura":"johnzx","clown":"exait","scales":"sailant","chip":"futter","helmet":"tatch","music":"cameliagamer","parcel":"jova","phoenix":"siner","soccer":"marmota-hawaiana","plug":"fake-saint","monogram":"joker","dragon":"xibalba","maple":"dreiniac","mask":"xaerlan"});
+function identityLogo(identity){return teamArtworkAvailable&&Object.hasOwn(TEAM_LOGO_NAMES,identity.emblem)?'/assets/'+TEAM_LOGO_NAMES[identity.emblem]+'.webp':'';}
 function identityMark(identity){
  const emblem=identity.emblem==='shield'?(identity.color==='#ff7c92'?'shield-red':'shield-blue'):identity.emblem;
  const src=identityLogo(identity)||'/assets/teams/'+emblem+'.svg';
