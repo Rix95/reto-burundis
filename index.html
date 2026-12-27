@@ -651,11 +651,15 @@ const GAME_CATALOG=CATALOG_DEFAULTS;
 const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','billar','backgammon','damas inglesas','damas chinas','super smash bros. melee','mortal kombat']);
 function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')return 'backgammon';if(/^(super )?smash bros\.? melee$/.test(key))return 'super smash bros. melee';return key;}
 // A saved schedule remains authoritative once the first draw has been made.
+function threeFFAFormat(s){
+ const n=s?.players?activePlayers(s).length:0;
+ return teamCount(s)===4&&n>=13&&n<=16;
+}
 function threeGroupFFAs(s){
- if(!s?.players||teamCount(s)!==4||activePlayers(s).length!==16)return false;
+ if(!threeFFAFormat(s))return false;
  return !s.groups||s.groups.schedule?.filter(x=>x.mode==='ffa'&&!x.tie).length===3;
 }
-const GROUP_16_FFA_CAPS={'tetris-online':8,'liars-dice':8,'move-or-die':4,overthrow:8,'pummel-party':8,'hidden-in-plain-sight':4};
+const GROUP_FFA_CAPS={'tetris-online':8,'liars-dice':8,'move-or-die':4,overthrow:8,'pummel-party':8,'hidden-in-plain-sight':4};
 function catalogGames(s){
  const full=threeGroupFFAs(s);
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
@@ -666,8 +670,8 @@ function catalogGames(s){
  return [...CATALOG_DEFAULTS.filter(g=>!useCustom(g)),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
   // Use the tested formats only for unconfigured defaults. Keep explicit room rules.
-  if(full&&!s.catalogRules?.[base.id]&&base.review&&Object.hasOwn(GROUP_16_FFA_CAPS,base.id)){
-   Object.assign(game,{review:false,ffa:GROUP_16_FFA_CAPS[base.id],phases:['groups','survival','top4']});
+  if(full&&!s.catalogRules?.[base.id]&&base.review&&Object.hasOwn(GROUP_FFA_CAPS,base.id)){
+   Object.assign(game,{review:false,ffa:GROUP_FFA_CAPS[base.id],phases:['groups','survival','top4']});
   }
   if(full&&base.id==='quixort')game.duel=game.duel.filter(k=>k===2||k===3);
   if(FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
@@ -798,7 +802,7 @@ function gameAvailable(s,id){return freshGroupGame(s,id);}
 function roulettePool(s){return catalogGames(s).filter(g=>gameRule(s,g.id).roulette&&gameAvailable(s,g.id));}
 function spareLineup(s,r,team){
  const slot=scheduledSlot(s,r.id);
- if(!balancedGroups(s)||!slot||slot.tie||r.size<2||teamMembers(s,team).length>=4)return r.size;
+ if(threeGroupFFAs(s)||!balancedGroups(s)||!slot||slot.tie||r.size<2||teamMembers(s,team).length>=4)return r.size;
  const left=teamMembers(s,team).filter(n=>!s.groups.players[n]?.eliminated).reduce((sum,n)=>sum+Math.max(0,groupLives(s,n)-appearances(s,n,r.id)),0);
  const later=s.groups.schedule.slice(s.groups.schedule.indexOf(slot)+1).filter(x=>x.teams.includes(team)).reduce((sum,x)=>sum+(x.mode==='duel'?2:1),0);
  return Math.max(1,Math.min(r.size,left-later-1));
@@ -939,7 +943,7 @@ function planTournament(source,opts={}){
   slot((fixture?.day?'J'+fixture.day+' · ':'')+ids.map(i=>String.fromCharCode(65+i)).join(' vs. '),'groups','duel',2,sizes,ids);
  }
  // Compensated trios can send two to each FFA if the remaining duels still fit.
- const smallFFA=members.some((team,i)=>{
+ const smallFFA=ffaCount!==3&&members.some((team,i)=>{
   if(team.length===2)return true;
   if(!balancedGroups(s)||team.length!==3)return false;
   const duels=pending.filter(pair=>pair.includes(i)).length;
@@ -1160,7 +1164,7 @@ function groupCalendar(s,rng){
  const random=rng||((max)=>Math.floor(Math.random()*max));
  const days=betaShuffle([[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]],random);
  const schedule=days.flatMap((day,i)=>betaShuffle(day,random).map((teams,j)=>({teams,mode:'duel',day:i+1,lane:j+1})));
- const count=activePlayers(s).length===16?3:2;
+ const count=threeFFAFormat(s)?3:2;
  for(let i=0;i<count;i++)schedule.push({teams:[0,1,2,3],mode:'ffa'});
  return {matchTarget:schedule.length,schedule};
 }
@@ -1249,7 +1253,8 @@ function compensateGroupTrios(s){
  return balancedGroups(s)&&count>=13&&count<=15;
 }
 function groupLives(s,name){
- if(threeGroupFFAs(s))return 4;
+ // Mixed rosters keep 12 appearances per team in balanced mode.
+ if(threeGroupFFAs(s)&&(!balancedGroups(s)||activePlayers(s).length===16))return 4;
  if(!balancedGroups(s))return s.appearanceLimit||4;
  const i=s.captains.indexOf(name),team=i>=0?i:s.picks.find(p=>p.name===name)?.team;
  const size=team===undefined?0:teamMembers(s,team).length;
@@ -1421,7 +1426,7 @@ function upgradeState(s,now=Date.now()){
  }if(s.groups&&!Array.isArray(s.groups.eliminatedTeams)){Object.assign(s.groups,{eliminatedTeams:[],matchTarget:null,ceremony:null,firstPhaseClosed:false});changed=true;}if(![2,3,4].includes(s.teamCount)){s.teamCount=s.started?2:4;if(!s.started)s.captains=Array(4).fill('');changed=true;}if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=4;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,teamIndices(s).map(()=>RESERVE_MS),true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}if(upgradeGroupDays(s))changed=true;
  const groups=s.groups;
- if(teamCount(s)===4&&activePlayers(s).length===16&&!s.later&&groups?.schedule?.length===8&&
+ if(threeFFAFormat(s)&&!s.later&&groups?.schedule?.length===8&&
     !groups.rounds.length&&!groups.firstPhaseClosed&&!groups.eliminatedTeams?.length&&
     groups.schedule.every((slot,i)=>!slot.tie&&slot.mode===(i<6?'duel':'ffa'))){
   groups.schedule.push({teams:[0,1,2,3],mode:'ffa'});
@@ -2392,7 +2397,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
     if(s.started||s.seeding?.active||a.rev!==s.rev||!['balanced','fixed'].includes(a.mode))throw Error('Configura las vidas antes de iniciar el reto.');
     s.lifeMode=a.mode;s.appearanceLimit=4;delete s.defaultNextLifeMode;break;
    }
-   case 'appearanceLimit': {if(threeGroupFFAs(s)&&a.limit!==4)throw Error('Con 16 jugadores se usan 4 vidas por jugador.');if(!Number.isInteger(a.limit)||a.limit<1||a.limit>30)throw Error('El límite debe ser de 1 a 30 participaciones.');if(s.players.some(n=>appearances(s,n)>a.limit))throw Error('No puedes reducir el límite por debajo de las participaciones ya reservadas o jugadas.');s.appearanceLimit=a.limit;s.lifeMode='fixed';break;}
+   case 'appearanceLimit': {if(threeGroupFFAs(s)&&a.limit!==4)throw Error('Con tres FFA el límite fijo es de 4 vidas por jugador.');if(!Number.isInteger(a.limit)||a.limit<1||a.limit>30)throw Error('El límite debe ser de 1 a 30 participaciones.');if(s.players.some(n=>appearances(s,n)>a.limit))throw Error('No puedes reducir el límite por debajo de las participaciones ya reservadas o jugadas.');s.appearanceLimit=a.limit;s.lifeMode='fixed';break;}
    case 'gameRule': {
     requireGroups(s);if(a.rev!==s.rev)throw Error('El catálogo cambió.');
     if(!gameById(a.gameId,s)||typeof a.roulette!=='boolean'||typeof a.once!=='boolean')throw Error('Regla de juego inválida.');
@@ -2553,10 +2558,13 @@ let lineupEdit=null,roundDraft={gameId:GAME_CATALOG[0].id,size:GAME_CATALOG[0].s
 function roundLabels(){return {...Object.fromEntries(teamIndices(state).map(i=>[teamId(i),teamName(i)])),draw:'Empate',pending:'Pendiente',cancelled:'Cancelada'};}
 function roundOptions(winner,r){return Object.entries(roundLabels()).filter(([v])=>!r||['pending','draw',...matchTeams(state,r).map(teamId)].includes(v)).map(([v,l])=>`<option value="${v}" ${v===winner?'selected':''}>${esc(l)}</option>`).join('');}
 function groupFormatSummary(s){
- return threeGroupFFAs(s)?'3 FFA con dos plazas por equipo. Cada jugador tiene 4 vidas.':'2 partidas con los cuatro equipos.';
+ return threeGroupFFAs(s)?'3 FFA con dos plazas por equipo. '+groupLifeSummary(s)+'.':'2 partidas con los cuatro equipos.';
+}
+function groupLifeSummary(s){
+ return compensateGroupTrios(s)?'12 vidas por equipo · 4 por jugador en tríos y 3 en equipos de 4':'4 vidas por jugador';
 }
 function balancedLifeLabel(s){
- if(threeGroupFFAs(s))return '4 vidas por jugador · 3 FFA';
+ if(threeGroupFFAs(s))return groupLifeSummary(s)+' · 3 FFA';
  if(compensateGroupTrios(s))return '4 vidas por jugador en tríos y 3 en equipos de 4';
  return '3 vidas por jugador y 4 en parejas';
 }
@@ -3055,7 +3063,7 @@ function renderGroups(){
  const alive=activePlayers(state).filter(n=>!g.players[n]?.eliminated).length;
  const wins=side=>rounds.filter(r=>r.winner===side).length;
  const cards=teamIndices(state).map(i=>{const members=teamMembers(state,i);return `<article class="panel groupcard" style="--accent:${teamColor(i)}"><h2 class="team-identity-heading">${identityHeading(teamIdentity(state,i))}</h2><p class="muted">${members.filter(n=>!g.players[n]?.eliminated).length}/${members.length} en competencia</p>${controllerSummary(members.filter(n=>!g.players[n]?.eliminated))}<p class="muted">Participaciones disponibles: <strong>${members.filter(n=>!g.players[n]?.eliminated).reduce((a,n)=>a+Math.max(0,groupLives(state,n)-appearances(state,n)),0)}</strong></p>${members.map(n=>{const p=g.players[n]||{points:0,eliminated:false};return `<div class="groupplayer ${p.eliminated?'out':''}" data-name="${esc(n)}"><button class="member" data-profile="${esc(n)}">${avatar(n)}<span>${esc(n)}${n===state.captains[i]?' · C':''}<small class="playerstatus">${p.eliminated?'ELIMINADO':'EN PIE'}</small>${controllerTag(n)}${appearanceTag(n)}</span></button><div class="grouppts">${Math.max(0,groupLives(state,n)-appearances(state,n))}<small>USOS</small></div>${host?`<div class="groupedit"><label><input type="checkbox" ${p.eliminated?'checked':''}> Eliminado</label><button class="small" data-save-player>Guardar</button></div>`:''}</div>`;}).join('')}</article>`;}).join('');
- $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?balancedGroups(state)?`<strong>Vidas equilibradas · ${balancedLifeLabel(state)}</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):groupTab==='results'?'<p class="muted">Aún no hay resultados.</p>':''}${groupTab==='fixtures'?schedulePanel():''}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
+ $('groups-view').innerHTML=`${groupArenaHeader(g)}<section class="panel grouphero"><div class="burundis-group-heading"><div><div class="kicker">FASE 02 · DRAFT COMPLETADO</div><h2>FASE DE GRUPOS</h2></div></div><p>${alive} de ${activePlayers(state).length} participantes en competencia</p><div class="bar" style="justify-content:center">${[['standings','Clasificación'],['fixtures','Ronda Burundis'],['results','Historial de rondas'],['teams','Equipos']].map(([id,label])=>`<button data-group-tab="${id}" class="${groupTab===id?'primary':''}">${label}</button>`).join('')}</div></section>${championshipTable(host)}${groupArenaRecap(g)}${groupSpotlight(host)}<section class="panel rounds group-rounds" id="group-rounds"><div class="appearance-budget">${host?threeGroupFFAs(state)?`<strong>${balancedLifeLabel(state)}</strong>${compensateGroupTrios(state)?'<button id="restore-four">Cambiar a 4 vidas para todos</button>':''}`:balancedGroups(state)?`<strong>Vidas equilibradas · ${balancedLifeLabel(state)}</strong><button id="restore-four">Cambiar a 4 vidas para todos</button>`:`<label>Límite <input id="appearance-limit" type="number" min="1" max="30" step="1" value="${state.appearanceLimit}" style="width:78px"></label><button id="save-appearance-limit" class="small">Guardar límite</button>`:''}</div>${groupTab==='fixtures'&&currentDay(state)?dayPanel(currentDay(state),host):rounds.length?rounds.map((r,i)=>({r,i})).filter(({r})=>groupTab==='results'?r.winner!=='pending':r.winner==='pending').filter(({r})=>groupTab==='results'||r===rounds.filter(x=>x.winner==='pending').at(-1)).map(({r,i})=>roundCard(r,i,host)).join(''):groupTab==='results'?'<p class="muted">Aún no hay resultados.</p>':''}${groupTab==='fixtures'?schedulePanel():''}${host?gameCatalog():''}</section><div class="groupgrid">${cards}</div>`;
  $('groups-view').querySelectorAll('[data-confirm-controllers]').forEach(b=>b.onclick=()=>act({type:'groupConfirmControllers',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));
  $('groups-view').querySelectorAll('[data-reopen-lineup]').forEach(b=>b.onclick=()=>act({type:'groupReopenLineup',id:Number(b.closest('[data-id]').dataset.id),rev:state.rev}));$('groups-view').querySelectorAll('[data-group-tab]').forEach(b=>b.onclick=()=>{groupTab=b.dataset.groupTab;renderGroups();});$('group-spotlight').classList.toggle('hide',groupTab!=='fixtures');$('group-rounds').classList.toggle('hide',!['fixtures','results'].includes(groupTab));$('groups-view').querySelector('.groupgrid').classList.toggle('hide',groupTab!=='teams');$('champ-table').classList.toggle('hide',groupTab!=='standings');$('groups-view').querySelector('.rb-arena-recap')?.classList.toggle('hide',groupTab!=='standings');if($('rb-tie'))$('rb-tie').onclick=async()=>{if(await act({type:'groupTie',rev:state.rev}))selectSidePage('fixtures');};if($('save-target'))$('save-target').onclick=()=>act({type:'groupTarget',target:$('match-target').value?Number($('match-target').value):null});if($('eliminate-last'))$('eliminate-last').onclick=()=>{const team=Number($('eliminate-last').dataset.team);if(confirm(needsGroupRescue(state,team)?'¿Cerrar Grupos? Los cuatro integrantes del último equipo jugarán por una plaza.':'¿Confirmar eliminación del equipo en último lugar?'))act({type:'groupEliminate',team});};if($('manual-eliminate'))$('manual-eliminate').onclick=()=>{const team=Number($('manual-team').value);if(confirm('¿Eliminar '+teamName(team)+'? Se cancelarán sus partidas pendientes.'+(needsGroupRescue(state,team)?' Sus cuatro integrantes jugarán el FFA de rescate.':'')))act({type:'groupEliminate',team,manual:true});};if($('fallen-pref-volume'))$('fallen-pref-volume').oninput=e=>{fallenVolume=Number(e.target.value);$('fallen-pref-value').textContent=fallenVolume+'%';saveFallenPrefs();};if($('fallen-pref-mute'))$('fallen-pref-mute').onchange=e=>{fallenMuted=e.target.checked;saveFallenPrefs();};if($('replay-fallen'))$('replay-fallen').onclick=()=>state.groups.ceremony.pending?act({type:'groupCinemaStart',rev:state.rev}):playFallen(state.groups.ceremony,true);$('group-spotlight').dataset.active=rouletteActive(state,serverNow())?'1':'0';
  const target=$('spotlight-round-link');if(target)target.onclick=()=>{$('groups-view').querySelector('[data-id="'+target.dataset.roundTarget+'"]')?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});};
@@ -3166,7 +3174,7 @@ function renderLaunch(){
   el.querySelectorAll('input,button').forEach(b=>b.disabled=true);
   if(!await act({type:'playerActive',name:state.players[Number(box.value)],active:box.checked}))renderLaunch();
  });
- if(threeGroupFFAs(state)){
+ if(threeGroupFFAs(state)&&ns.length===16){
   el.querySelector('.rb-checks').insertAdjacentHTML('beforebegin','<div class="panel" style="padding:16px;margin:16px 0"><strong>Grupos · 4 vidas por jugador</strong><p>6 cruces y 3 FFA. Cada equipo dispone de 16 participaciones y reserva 2 para cada FFA.</p><small>Cruce +1 · FFA +2 · Los desempates no consumen vidas.</small></div>');
  }else{
  el.querySelector('.rb-checks').insertAdjacentHTML('beforebegin','<div class="panel" style="padding:16px;margin:16px 0"><div class="bar"><strong>Vidas en Grupos</strong><label style="display:flex;align-items:center;gap:10px"><input role="switch" type="checkbox" id="classic-lives" style="width:22px;height:22px;accent-color:#ffd56a" '+(state.lifeMode==='fixed'&&state.appearanceLimit===4?'checked ':'')+(locked?'disabled':'')+'>4 vidas para todos</label></div><p>'+(state.lifeMode==='balanced'?'Equilibrado · '+balancedLifeLabel(state):'Límite fijo · '+state.appearanceLimit+' vidas por jugador.')+'</p><small>Los capitanes pueden enviar menos jugadores. El desempate no consume vidas.</small></div>');
@@ -3890,7 +3898,7 @@ function rbGuideData(page,s){
   }
  }
  const rules={
- lobby:['Sala de espera','El organizador confirma quién participa. Cuando inicie el reto, pasarás a Fall Guys.'+(threeGroupFFAs(s)?' Grupos con 16 jugadores · 4 vidas por persona, 6 cruces y 3 FFA con dos plazas por equipo.':''),'Entra con Discord para participar o sigue la competencia como espectador.'],
+ lobby:['Sala de espera','El organizador confirma quién participa. Cuando inicie el reto, pasarás a Fall Guys.'+(threeGroupFFAs(s)?' Grupos con '+activePlayers(s).length+' jugadores · 6 cruces y '+groupFormatSummary(s):''),'Entra con Discord para participar o sigue la competencia como espectador.'],
  seeding:['Fall Guys','Se eligen '+teamCount(s)+' capitanes. El organizador registra al ganador de cada ronda.','Quien ya ganó no puede ocupar otra plaza. El orden de las victorias determina el orden del draft.'],
  draft:['Draft','Los capitanes eligen por turnos a un jugador disponible. La pantalla indica quién elige y cuánto tiempo le queda.','Si se agota el tiempo disponible, el sistema elige al azar entre los jugadores libres.'],
  groups:['Fase de grupos',s.groups?.schedule?'Los cuatro equipos juegan seis cruces en tres jornadas. Los dos cruces de cada jornada se juegan en paralelo. Ambos deben terminar para avanzar. Después vienen '+groupFormatSummary(s):'Los equipos compiten por puntos. Consulta los enfrentamientos y la clasificación para seguir el avance.',groupScoringLabel(s)+'. Los empates no suman puntos. Cada participación consume una vida, salvo en desempates. En los cruces, si el rival confirma más jugadores, puedes agregar compañeros o jugar con los que elegiste. Si lo superas, le toca responder. Al igualar o agotarse el tiempo, comienza la partida.','El último queda eliminado. A igualdad de puntos cuentan las victorias en los cruces entre los empatados. Si el empate persiste, se sortea el primer lugar o se juega por el último.'],

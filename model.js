@@ -40,11 +40,15 @@ const GAME_CATALOG=CATALOG_DEFAULTS;
 const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','billar','backgammon','damas inglesas','damas chinas','super smash bros. melee','mortal kombat']);
 function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')return 'backgammon';if(/^(super )?smash bros\.? melee$/.test(key))return 'super smash bros. melee';return key;}
 // A saved schedule remains authoritative once the first draw has been made.
+function threeFFAFormat(s){
+ const n=s?.players?activePlayers(s).length:0;
+ return teamCount(s)===4&&n>=13&&n<=16;
+}
 function threeGroupFFAs(s){
- if(!s?.players||teamCount(s)!==4||activePlayers(s).length!==16)return false;
+ if(!threeFFAFormat(s))return false;
  return !s.groups||s.groups.schedule?.filter(x=>x.mode==='ffa'&&!x.tie).length===3;
 }
-const GROUP_16_FFA_CAPS={'tetris-online':8,'liars-dice':8,'move-or-die':4,overthrow:8,'pummel-party':8,'hidden-in-plain-sight':4};
+const GROUP_FFA_CAPS={'tetris-online':8,'liars-dice':8,'move-or-die':4,overthrow:8,'pummel-party':8,'hidden-in-plain-sight':4};
 function catalogGames(s){
  const full=threeGroupFFAs(s);
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
@@ -55,8 +59,8 @@ function catalogGames(s){
  return [...CATALOG_DEFAULTS.filter(g=>!useCustom(g)),...custom].filter(g=>!s?.removedGames?.includes(g.id)).map(base=>{
   const game={...base,...s?.catalogRules?.[base.id]};
   // Use the tested formats only for unconfigured defaults. Keep explicit room rules.
-  if(full&&!s.catalogRules?.[base.id]&&base.review&&Object.hasOwn(GROUP_16_FFA_CAPS,base.id)){
-   Object.assign(game,{review:false,ffa:GROUP_16_FFA_CAPS[base.id],phases:['groups','survival','top4']});
+  if(full&&!s.catalogRules?.[base.id]&&base.review&&Object.hasOwn(GROUP_FFA_CAPS,base.id)){
+   Object.assign(game,{review:false,ffa:GROUP_FFA_CAPS[base.id],phases:['groups','survival','top4']});
   }
   if(full&&base.id==='quixort')game.duel=game.duel.filter(k=>k===2||k===3);
   if(FINAL_EXCLUSIVE_NAMES.has(finalExclusiveKey(base.name)))return {...game,phases:['final'],duel:[1],ffa:0,multi:[],size:1,review:false,explicitPhases:true,reserve:null};
@@ -187,7 +191,7 @@ function gameAvailable(s,id){return freshGroupGame(s,id);}
 function roulettePool(s){return catalogGames(s).filter(g=>gameRule(s,g.id).roulette&&gameAvailable(s,g.id));}
 function spareLineup(s,r,team){
  const slot=scheduledSlot(s,r.id);
- if(!balancedGroups(s)||!slot||slot.tie||r.size<2||teamMembers(s,team).length>=4)return r.size;
+ if(threeGroupFFAs(s)||!balancedGroups(s)||!slot||slot.tie||r.size<2||teamMembers(s,team).length>=4)return r.size;
  const left=teamMembers(s,team).filter(n=>!s.groups.players[n]?.eliminated).reduce((sum,n)=>sum+Math.max(0,groupLives(s,n)-appearances(s,n,r.id)),0);
  const later=s.groups.schedule.slice(s.groups.schedule.indexOf(slot)+1).filter(x=>x.teams.includes(team)).reduce((sum,x)=>sum+(x.mode==='duel'?2:1),0);
  return Math.max(1,Math.min(r.size,left-later-1));
@@ -328,7 +332,7 @@ function planTournament(source,opts={}){
   slot((fixture?.day?'J'+fixture.day+' · ':'')+ids.map(i=>String.fromCharCode(65+i)).join(' vs. '),'groups','duel',2,sizes,ids);
  }
  // Compensated trios can send two to each FFA if the remaining duels still fit.
- const smallFFA=members.some((team,i)=>{
+ const smallFFA=ffaCount!==3&&members.some((team,i)=>{
   if(team.length===2)return true;
   if(!balancedGroups(s)||team.length!==3)return false;
   const duels=pending.filter(pair=>pair.includes(i)).length;
@@ -549,7 +553,7 @@ function groupCalendar(s,rng){
  const random=rng||((max)=>Math.floor(Math.random()*max));
  const days=betaShuffle([[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]],random);
  const schedule=days.flatMap((day,i)=>betaShuffle(day,random).map((teams,j)=>({teams,mode:'duel',day:i+1,lane:j+1})));
- const count=activePlayers(s).length===16?3:2;
+ const count=threeFFAFormat(s)?3:2;
  for(let i=0;i<count;i++)schedule.push({teams:[0,1,2,3],mode:'ffa'});
  return {matchTarget:schedule.length,schedule};
 }
@@ -638,7 +642,8 @@ function compensateGroupTrios(s){
  return balancedGroups(s)&&count>=13&&count<=15;
 }
 function groupLives(s,name){
- if(threeGroupFFAs(s))return 4;
+ // Mixed rosters keep 12 appearances per team in balanced mode.
+ if(threeGroupFFAs(s)&&(!balancedGroups(s)||activePlayers(s).length===16))return 4;
  if(!balancedGroups(s))return s.appearanceLimit||4;
  const i=s.captains.indexOf(name),team=i>=0?i:s.picks.find(p=>p.name===name)?.team;
  const size=team===undefined?0:teamMembers(s,team).length;
@@ -810,7 +815,7 @@ function upgradeState(s,now=Date.now()){
  }if(s.groups&&!Array.isArray(s.groups.eliminatedTeams)){Object.assign(s.groups,{eliminatedTeams:[],matchTarget:null,ceremony:null,firstPhaseClosed:false});changed=true;}if(![2,3,4].includes(s.teamCount)){s.teamCount=s.started?2:4;if(!s.started)s.captains=Array(4).fill('');changed=true;}if(!Number.isInteger(s.appearanceLimit)||s.appearanceLimit<1||s.appearanceLimit>30){s.appearanceLimit=4;changed=true;}if(!s.controllers||typeof s.controllers!=='object'||Array.isArray(s.controllers)){s.controllers={};changed=true;}if(!['A','B','both','off'].includes(s.clashMode)){s.clashMode='A';changed=true;}if(!Object.hasOwn(s,'clock')){s.clock=s.started&&!draftComplete(s)?newClock(now,teamIndices(s).map(()=>RESERVE_MS),true):null;changed=true;}
  if(!Object.hasOwn(s,'groups')){s.groups=draftComplete(s)?newGroups(s):null;changed=true;}if(s.groups&&!Number.isSafeInteger(s.groups.nextRoundId)){s.groups.nextRoundId=1;for(const r of s.groups.rounds){r.id=s.groups.nextRoundId++;r.legacy=true;}changed=true;}if(upgradeGroupDays(s))changed=true;
  const groups=s.groups;
- if(teamCount(s)===4&&activePlayers(s).length===16&&!s.later&&groups?.schedule?.length===8&&
+ if(threeFFAFormat(s)&&!s.later&&groups?.schedule?.length===8&&
     !groups.rounds.length&&!groups.firstPhaseClosed&&!groups.eliminatedTeams?.length&&
     groups.schedule.every((slot,i)=>!slot.tie&&slot.mode===(i<6?'duel':'ffa'))){
   groups.schedule.push({teams:[0,1,2,3],mode:'ffa'});
@@ -1781,7 +1786,7 @@ function apply(s,a,role,now=Date.now(),randomIndex,actor=null){
     if(s.started||s.seeding?.active||a.rev!==s.rev||!['balanced','fixed'].includes(a.mode))throw Error('Configura las vidas antes de iniciar el reto.');
     s.lifeMode=a.mode;s.appearanceLimit=4;delete s.defaultNextLifeMode;break;
    }
-   case 'appearanceLimit': {if(threeGroupFFAs(s)&&a.limit!==4)throw Error('Con 16 jugadores se usan 4 vidas por jugador.');if(!Number.isInteger(a.limit)||a.limit<1||a.limit>30)throw Error('El límite debe ser de 1 a 30 participaciones.');if(s.players.some(n=>appearances(s,n)>a.limit))throw Error('No puedes reducir el límite por debajo de las participaciones ya reservadas o jugadas.');s.appearanceLimit=a.limit;s.lifeMode='fixed';break;}
+   case 'appearanceLimit': {if(threeGroupFFAs(s)&&a.limit!==4)throw Error('Con tres FFA el límite fijo es de 4 vidas por jugador.');if(!Number.isInteger(a.limit)||a.limit<1||a.limit>30)throw Error('El límite debe ser de 1 a 30 participaciones.');if(s.players.some(n=>appearances(s,n)>a.limit))throw Error('No puedes reducir el límite por debajo de las participaciones ya reservadas o jugadas.');s.appearanceLimit=a.limit;s.lifeMode='fixed';break;}
    case 'gameRule': {
     requireGroups(s);if(a.rev!==s.rev)throw Error('El catálogo cambió.');
     if(!gameById(a.gameId,s)||typeof a.roulette!=='boolean'||typeof a.once!=='boolean')throw Error('Regla de juego inválida.');
