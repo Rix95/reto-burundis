@@ -1,4 +1,4 @@
-const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Johnzx','Geris'];
+const names=['Sailant','Rix','THT','Tatch','Dreiniac','Exait','Fake Saint','Xibalba','Marmota Hawaiana','Siner','CameliaGamer','Futter','Jova','Joker','Xaerlan','Johnzx','Geris','Boo'];
 
 const CATALOG_PHASES=['groups','survival','salvation','top4','final'];
 const CATALOG_DEFAULTS=Object.freeze([
@@ -512,7 +512,7 @@ function finishGroupExit(s,team,names,now){
 }
 function recordElimination(s,names,now){queuePrizes(s,'groups',names);const prev=s.groups.ceremony,queued=prev?.pending?prev.names:[];s.groups.ceremony={id:s.rev+1,at:now,pending:true,names:[...new Set([...queued,...names])]};}
 function normalizeRubrics(labels){return labels.map(n=>n==='Carisma'?'Teamplay':n==='Skill Individual'?'Habilidad':n);}
-function initial(){return {prizes:defaultPrizes(),players:names.slice(),rosterVersion:1,inactivePlayers:['Geris'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:4,survivalFourVersion:1,drawnGames:[],gameRules:{}};}
+function initial(){return {prizes:defaultPrizes(),players:names.slice(),rosterVersion:2,inactivePlayers:['Geris','Boo'],seeding:{active:false,winners:[]},teamCount:4,captains:['','','',''],picks:[],started:false,first:0,rev:0,rubrics:['Versatilidad','Estrategia','Teamplay','Habilidad','Conocimiento General'],ratings:{},controllers:{},clock:null,groups:null,clashMode:'A',lifeMode:'balanced',appearanceLimit:4,championshipVersion:2,catalogVersion:4,survivalFourVersion:1,drawnGames:[],gameRules:{}};}
 function seedingWinners(s){return Array.isArray(s.seeding?.winners)?s.seeding.winners:[];}
 const SEED_CELEBRATION_MS=6000;
 function seedingCelebrating(s,now=Date.now()){return !s.started&&Number.isFinite(s.seeding?.celebrationUntil)&&s.seeding.celebrationUntil>now&&seedingWinners(s).length>0;}
@@ -524,6 +524,7 @@ function available(s){return activePlayers(s).filter(n=>!s.captains.includes(n)&
 const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
  ["rix",Object.freeze({"name":"Los Reales de Rix","color":"#D4AF37","emblem":"crown"})],
  ["tht",Object.freeze({"name":"Los Cangreburguitos","color":"#FF6666","emblem":"crab"})],
+ ["boo",Object.freeze({"name":"Equipo Boo","color":"#69EAEF","emblem":"ghost"})],
  ["geris",Object.freeze({"name":"Team Pekora","color":"#77C8FF","emblem":"rabbit"})],
  ["johnzx",Object.freeze({"name":"Los Verdes","color":"#22C55E","emblem":"aura"})],
  ["exait",Object.freeze({"name":"Los Payasos de Exait","color":"#A855F7","emblem":"clown"})],
@@ -842,6 +843,15 @@ function upgradeState(s,now=Date.now()){
    s.inactivePlayers=[...new Set([...(s.inactivePlayers||[]),'Geris'])];
   }
   s.rosterVersion=1;
+  changed=true;
+ }
+ if(s.rosterVersion===1){
+  // Introduce Boo as an alternate without changing the active lineup or a custom entry.
+  if(!s.players.some(name=>name.trim().toLowerCase()==='boo')){
+   s.players.push('Boo');
+   s.inactivePlayers=[...new Set([...(s.inactivePlayers||[]),'Boo'])];
+  }
+  s.rosterVersion=2;
   changed=true;
  }
  if(!s.lifeMode){
