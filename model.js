@@ -29,6 +29,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'pubg',name:'PUBG',size:4,duel:[],multi:[1,2,3,4].map(size=>({teams:4,size})),ffa:16,phases:['groups','salvation'],explicitPhases:true,salvationConfigured:true},
  {id:'cs2',name:'Counter-Strike 2',size:4,duel:[1],ffa:0,phases:['top4'],review:false},
  {id:'final-chess',name:'Ajedrez',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
+ {id:'final-billar',name:'Billar',categories:['Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-backgammon',name:'Backgammon',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-english-checkers',name:'Damas inglesas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
  {id:'final-chinese-checkers',name:'Damas chinas',categories:['Estrategia','Mesa'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true},
@@ -36,7 +37,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'final-mortal-kombat',name:'Mortal Kombat',categories:['Lucha'],size:1,duel:[1],ffa:0,multi:[],phases:['final'],review:false,explicitPhases:true}
 ]);
 const GAME_CATALOG=CATALOG_DEFAULTS;
-const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','backgammon','damas inglesas','damas chinas','super smash bros. melee','mortal kombat']);
+const FINAL_EXCLUSIVE_NAMES=new Set(['ajedrez','billar','backgammon','damas inglesas','damas chinas','super smash bros. melee','mortal kombat']);
 function finalExclusiveKey(name){const key=betaKey(name);if(key==='backgamon')return 'backgammon';if(/^(super )?smash bros\.? melee$/.test(key))return 'super smash bros. melee';return key;}
 function catalogGames(s){
  const custom=Array.isArray(s?.customCatalog)?s.customCatalog:[];
