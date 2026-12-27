@@ -2129,6 +2129,7 @@ function prizeReady(s,now=Date.now()){
 }
 function prizePool(p,category,excludeName=null){const retired=new Set((p.retired||[]).map(x=>betaKey(x.name)).concat(p.awards.map(x=>betaKey(x.name))));if(excludeName)retired.add(betaKey(excludeName));return p.inventory.filter(x=>x.category===category&&!retired.has(betaKey(x.name)));}
 function queuePrizes(s,category,members){
+ category=category==='alliances'?'survival':category==='odd'?'salvation':category;
  if(!s.prizes?.enabled||!Object.hasOwn(PRIZE_CATEGORIES,category)||category==='catafixia')return false;
  const p=s.prizes,already=new Set(p.awards.map(x=>x.player).concat(p.batches.flatMap(b=>b.players)));
  const players=[...new Set(members)].filter(n=>s.players.includes(n)&&!already.has(n));

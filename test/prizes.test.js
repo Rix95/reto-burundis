@@ -122,3 +122,11 @@ test('16 players can all use the same Catafixia including both fixed rewards in 
  assert.equal(p.awards.at(-1).source,'catafixia');
  assert(!m.queuePrizes(s,'champion',[winner]));
 });
+
+test('alliances draws from the survival pool and sudden death from the salvation pool',()=>{
+ const m=require('../model');
+ for(const [phase,pool] of [['alliances','survival'],['odd','salvation']]){
+  const s={players:['A'],prizes:{enabled:true,nextId:1,awards:[],batches:[]}};
+  assert.equal(m.queuePrizes(s,phase,['A']),true);assert.equal(s.prizes.batches[0].category,pool);
+ }
+});
