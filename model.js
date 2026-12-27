@@ -16,7 +16,7 @@ const CATALOG_DEFAULTS=Object.freeze([
  {id:'osu',name:'osu!',size:4,duel:[],ffa:16,phases:['groups','survival']},
  {id:'bombparty',name:'BombParty',size:4,duel:[],ffa:16,phases:['groups','survival']},
  {id:'skribbl-io',name:'skribbl.io',size:4,duel:[],ffa:20,phases:['groups','survival']},
- {id:'pico-park',name:'PICO PARK',size:2,duel:[],ffa:8,phases:['groups','survival']},
+ {id:'pico-park',name:'PICO PARK 2',size:2,duel:[],ffa:8,phases:['groups','survival']},
  {id:'serpientes-y-escaleras',name:'Serpientes y Escaleras',size:1,duel:[],ffa:4,phases:['groups','survival']},
  {id:'meccha-chameleon',name:'MECCHA CHAMELEON',size:2,duel:[2,3,4],ffa:10,phases:['groups','survival']},
  {id:'overcooked',name:'Overcooked',size:2,duel:[2],ffa:0,phases:['groups']},
