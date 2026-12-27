@@ -524,7 +524,7 @@ function available(s){return activePlayers(s).filter(n=>!s.captains.includes(n)&
 const TEAM_IDENTITIES=Object.freeze(Object.fromEntries([
  ["rix",Object.freeze({"name":"Los Reales de Rix","color":"#D4AF37","emblem":"crown"})],
  ["tht",Object.freeze({"name":"Los Cangreburguitos","color":"#FF6666","emblem":"crab"})],
- ["boo",Object.freeze({"name":"Equipo Boo","color":"#69EAEF","emblem":"ghost"})],
+ ["boo",Object.freeze({"name":"Los Fantasmitas de Boo","color":"#69EAEF","emblem":"ghost"})],
  ["geris",Object.freeze({"name":"Team Pekora","color":"#77C8FF","emblem":"rabbit"})],
  ["johnzx",Object.freeze({"name":"Los Verdes","color":"#22C55E","emblem":"aura"})],
  ["exait",Object.freeze({"name":"Los Payasos de Exait","color":"#A855F7","emblem":"clown"})],
