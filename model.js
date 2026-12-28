@@ -1106,16 +1106,26 @@ function advanceLaterLineups(s,now=Date.now(),rng){if(prizePending(s))return fal
  if(!lockLaterLineups(s,t,p,now))throw Error('No fue posible completar representantes.');
  betaPresentation(s,{type:'betaLineupReady'},before,now);s.rev++;return true;
 }
-function betaSelectRound(s,t,a,now,rng){
+function manualSurvivalFormats(s,t,game){
+ return preferredFormats(s,game,rouletteSpecs(t)).sort((a,b)=>b.size-a.size);
+}
+function betaSelectRound(s,t,a,now,rng,host){
+ const manual=a.manual===true;
+ if(manual&&(!host||t.phase!=='survival'||a.roulette))throw Error('Selección manual exclusiva del organizador en Supervivencia.');
  if(t.pendingRound)throw Error('Primero termina o cancela la ronda actual.');
- if(!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
+ if(!manual&&!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
  const options=drawOptions(s,t);
  if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para esta ronda del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
  // One equal sector per title, then a uniform draw among eligible modalities (maximal capacity in Supervivencia).
- const {game,formats}=options[chooseIndex(rng,options.length)],spec=formats[chooseIndex(rng,formats.length)];
- t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt:now+ROULETTE_MS,candidates:options.map(x=>x.game.name)};
- if(['survival','survivalTie'].includes(spec.stage))Object.assign(t.pendingRound,{formatPolicy:'max-capacity',formatCandidates:formats.map(f=>({size:f.size,mode:f.mode,format:f.format}))});
- if(['survival','survivalTie','alliances'].includes(spec.stage))Object.assign(t.pendingRound,{representatives:spec.teams.map(()=>[]),requirements:gameRule(s,game.id),lineupLocked:false,lineupDeadline:now+ROULETTE_MS+LINEUP_MS});
+ const entry=manual?options.find(x=>x.game.id===a.gameId):options[chooseIndex(rng,options.length)];
+ if(!entry)throw Error('Este juego ya no está disponible para esta ronda.');
+ const game=entry.game,formats=manual?manualSurvivalFormats(s,t,game):entry.formats;
+ const spec=manual?formats.find(f=>f.mode===a.mode&&f.size===a.size):formats[chooseIndex(rng,formats.length)];
+ if(!spec)throw Error('Modalidad o cupo incompatible con esta ronda.');
+ const revealAt=manual?now:now+ROULETTE_MS;
+ t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt,candidates:manual?[]:options.map(x=>x.game.name)};
+ if(['survival','survivalTie'].includes(spec.stage))Object.assign(t.pendingRound,{formatPolicy:manual?'host-manual':'max-capacity',formatCandidates:formats.map(f=>({size:f.size,mode:f.mode,format:f.format}))});
+ if(['survival','survivalTie','alliances'].includes(spec.stage))Object.assign(t.pendingRound,{representatives:spec.teams.map(()=>[]),requirements:gameRule(s,game.id),lineupLocked:false,lineupDeadline:revealAt+LINEUP_MS});
  if(t.pendingRound.representatives&&needsRoundControllers(s,t.pendingRound))delete t.pendingRound.lineupDeadline;
  recordGameDraw(s,game);
 }
@@ -1456,7 +1466,7 @@ function betaApply(s,a,role,now,rng,actor){
  }
  if(a.type==='betaLaterLineup'){applyLaterLineup(s,t,a,role,actor,now);return;}
  if(['betaPairOffer','betaPairRespond','betaPairCancel','betaPairAdminLock'].includes(a.type)){applyPairNegotiation(t,a,host,actor,now,rng);return;}
- if(a.type==='betaSelectGame'){if(!canSpinLater(s,role,actor,now))throw Error('Solo el organizador o un capitán del enfrentamiento actual puede girar la ruleta.');betaSelectRound(s,t,a,now,rng);return;}
+ if(a.type==='betaSelectGame'){if(!canSpinLater(s,role,actor,now))throw Error('Solo el organizador o un capitán del enfrentamiento actual puede girar la ruleta.');betaSelectRound(s,t,a,now,rng,host);return;}
  if(!host)throw Error('Solo el organizador puede registrar resultados.');
  if(a.type==='betaRescue'){
   const rescue=s.groups?.rescue,trio=t.survivors?.find(x=>x.members.length===3);

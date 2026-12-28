@@ -1720,16 +1720,26 @@ function advanceLaterLineups(s,now=Date.now(),rng){if(prizePending(s))return fal
  if(!lockLaterLineups(s,t,p,now))throw Error('No fue posible completar representantes.');
  betaPresentation(s,{type:'betaLineupReady'},before,now);s.rev++;return true;
 }
-function betaSelectRound(s,t,a,now,rng){
+function manualSurvivalFormats(s,t,game){
+ return preferredFormats(s,game,rouletteSpecs(t)).sort((a,b)=>b.size-a.size);
+}
+function betaSelectRound(s,t,a,now,rng,host){
+ const manual=a.manual===true;
+ if(manual&&(!host||t.phase!=='survival'||a.roulette))throw Error('Selección manual exclusiva del organizador en Supervivencia.');
  if(t.pendingRound)throw Error('Primero termina o cancela la ronda actual.');
- if(!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
+ if(!manual&&!a.roulette)throw Error('Usa la ruleta para sortear la partida.');
  const options=drawOptions(s,t);
  if(!options.length)throw Error(t.phase==='final'?'No quedan juegos nuevos habilitados para esta ronda del Top 4.':'No quedan juegos compatibles sin afectar las reservas.');
  // One equal sector per title, then a uniform draw among eligible modalities (maximal capacity in Supervivencia).
- const {game,formats}=options[chooseIndex(rng,options.length)],spec=formats[chooseIndex(rng,formats.length)];
- t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt:now+ROULETTE_MS,candidates:options.map(x=>x.game.name)};
- if(['survival','survivalTie'].includes(spec.stage))Object.assign(t.pendingRound,{formatPolicy:'max-capacity',formatCandidates:formats.map(f=>({size:f.size,mode:f.mode,format:f.format}))});
- if(['survival','survivalTie','alliances'].includes(spec.stage))Object.assign(t.pendingRound,{representatives:spec.teams.map(()=>[]),requirements:gameRule(s,game.id),lineupLocked:false,lineupDeadline:now+ROULETTE_MS+LINEUP_MS});
+ const entry=manual?options.find(x=>x.game.id===a.gameId):options[chooseIndex(rng,options.length)];
+ if(!entry)throw Error('Este juego ya no está disponible para esta ronda.');
+ const game=entry.game,formats=manual?manualSurvivalFormats(s,t,game):entry.formats;
+ const spec=manual?formats.find(f=>f.mode===a.mode&&f.size===a.size):formats[chooseIndex(rng,formats.length)];
+ if(!spec)throw Error('Modalidad o cupo incompatible con esta ronda.');
+ const revealAt=manual?now:now+ROULETTE_MS;
+ t.pendingRound={id:s.rev+1,stage:spec.stage,teams:spec.teams,size:spec.size,mode:spec.mode,format:spec.format,game:game.name,gameId:game.id,reuse:catalogUsed(s,game),selectedAt:now,revealAt,candidates:manual?[]:options.map(x=>x.game.name)};
+ if(['survival','survivalTie'].includes(spec.stage))Object.assign(t.pendingRound,{formatPolicy:manual?'host-manual':'max-capacity',formatCandidates:formats.map(f=>({size:f.size,mode:f.mode,format:f.format}))});
+ if(['survival','survivalTie','alliances'].includes(spec.stage))Object.assign(t.pendingRound,{representatives:spec.teams.map(()=>[]),requirements:gameRule(s,game.id),lineupLocked:false,lineupDeadline:revealAt+LINEUP_MS});
  if(t.pendingRound.representatives&&needsRoundControllers(s,t.pendingRound))delete t.pendingRound.lineupDeadline;
  recordGameDraw(s,game);
 }
@@ -2070,7 +2080,7 @@ function betaApply(s,a,role,now,rng,actor){
  }
  if(a.type==='betaLaterLineup'){applyLaterLineup(s,t,a,role,actor,now);return;}
  if(['betaPairOffer','betaPairRespond','betaPairCancel','betaPairAdminLock'].includes(a.type)){applyPairNegotiation(t,a,host,actor,now,rng);return;}
- if(a.type==='betaSelectGame'){if(!canSpinLater(s,role,actor,now))throw Error('Solo el organizador o un capitán del enfrentamiento actual puede girar la ruleta.');betaSelectRound(s,t,a,now,rng);return;}
+ if(a.type==='betaSelectGame'){if(!canSpinLater(s,role,actor,now))throw Error('Solo el organizador o un capitán del enfrentamiento actual puede girar la ruleta.');betaSelectRound(s,t,a,now,rng,host);return;}
  if(!host)throw Error('Solo el organizador puede registrar resultados.');
  if(a.type==='betaRescue'){
   const rescue=s.groups?.rescue,trio=t.survivors?.find(x=>x.members.length===3);
@@ -3494,11 +3504,29 @@ function renderLaterRound(){
   bind('later-cancel',()=>{if(confirm('¿Cancelar esta ronda sin registrar resultado?'))send('betaCancelGame');});return;
  }
  const survival=t.phase==='survival',tie=survival&&t.tie.length,options=drawOptions(state,t);
- const title=t.phase==='alliances'?betaMatch(t).label:tie?'Muerte súbita':survival?'Tres equipos · Cupo máximo':'Próxima partida';
+ const title=t.phase==='alliances'?betaMatch(t).label:tie?'Muerte súbita':survival?'Tres equipos · Supervivencia':'Próxima partida';
  el.innerHTML='<div class="rb-stage"><div class="rb-eyebrow">RONDA '+(t.history.length+1)+'</div><h2>'+esc(title)+'</h2>'+
  (survival?'<p>'+(tie?t.tie:[0,1,2]).map(i=>esc(teamName(i))).join(' · ')+'</p>':'')+
  drawPanel(options,canSpinLater(state,role,discordUser?.participant,serverNow()))+'</div>';
  bind('later-spin',async()=>{const button=$('later-spin');if(button.disabled)return;button.disabled=true;wheelAudio('unlock');if(!await send('betaSelectGame',{roulette:true})&&$('later-spin')===button)button.disabled=false;});
+ if(host&&survival&&options.length&&canSpinLater(state,role,null,serverNow())){
+  el.insertAdjacentHTML('beforeend','<details class="rb-action"><summary style="cursor:pointer;font-weight:bold">Elegir juego manualmente</summary><p>Solo aparecen juegos disponibles para esta ronda. Al confirmar, comienza la selección de representantes sin girar la ruleta.</p><div class="bar"><label>Juego '+select('survival-game',options.map(({game})=>({value:game.id,label:game.name})))+'</label><label>Modalidad y cupo '+select('survival-format',[])+'</label>'+btn('survival-confirm','Confirmar juego')+'</div></details>');
+  const games=$('survival-game'),format=$('survival-format'),submit=$('survival-confirm'),spin=$('later-spin');
+  const selected=()=>options.find(x=>x.game.id===games.value).game;
+  let formats;
+  games.onchange=()=>{
+   formats=manualSurvivalFormats(state,t,selected());
+   format.innerHTML=opts(formats.map((f,value)=>({value,label:f.format})));
+   submit.disabled=!formats.length;
+  };
+  games.onchange();
+  bind('survival-confirm',async()=>{
+   const game=selected(),spec=formats[format.selectedIndex];
+   if(!spec||submit.disabled||spin.disabled||!confirm('¿Iniciar '+game.name+' · '+spec.format+' sin girar la ruleta?'))return;
+   submit.disabled=spin.disabled=true;
+   if(!await send('betaSelectGame',{manual:true,gameId:game.id,mode:spec.mode,size:spec.size})&&$('survival-confirm')===submit)submit.disabled=spin.disabled=false;
+  });
+ }
 }
 function drawPanel(options,canSpin){
  if(!options.length)return '<p class="rb-notice">Sin juegos nuevos compatibles disponibles. Agrega juegos al catálogo o revisa las reservas.</p>';
